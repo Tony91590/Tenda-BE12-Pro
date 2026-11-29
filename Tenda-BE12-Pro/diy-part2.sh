@@ -25,6 +25,10 @@ fi
 rm -f package/network/config/netifd/files/sbin/ifdown
 ln -s ifup package/network/config/netifd/files/sbin/ifdown
 
+rm -f package/mtk/applications/mtwifi-cfg/Makefile.orig
+rm -f package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg.orig
+rm -f package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_utils.lua.orig
+rm -f package/mtk/applications/mtwifi-cfg/files/netifd/mtwifi.sh.orig
 rm -f package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc.orig
 rm -f package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc.orig
 rm -f package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js.orig
