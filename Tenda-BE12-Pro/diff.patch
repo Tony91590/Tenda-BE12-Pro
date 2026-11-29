@@ -27,9 +27,9 @@
  		fi
  		;;
  	esac
-@@ -75,50 +75,6 @@ start_service() {
+@@ -75,50 +75,5 @@ start_service() {
  
- 	uci -q commit "firewall"
+-	uci -q commit "firewall"
  	/etc/init.d/firewall restart >"/dev/null" 2>&1
 -	available_interfaces=""
 -for iface in eth0 eth1 wan; do
