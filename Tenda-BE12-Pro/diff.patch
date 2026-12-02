@@ -1,5 +1,31 @@
-From e65afa99aa02435967e973c087cf43d78688c9ed Mon Sep 17 00:00:00 2001
-nnnn
+From 370ccc4992cda7d4467df502a8806ec25e5afe5f Mon Sep 17 00:00:00 2001
+From: Tony91590 <91764010+Tony91590@users.noreply.github.com>
+Date: Wed, 2 Dec 2026 19:06:40 +0100
+Subject: [PATCH] Update linux-firmware version and hash
+
+---
+ package/firmware/linux-firmware/Makefile | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/package/firmware/linux-firmware/Makefile b/package/firmware/linux-firmware/Makefile
+index a2b78967f7a..77bc3f1f50c 100644
+--- a/package/firmware/linux-firmware/Makefile
++++ b/package/firmware/linux-firmware/Makefile
+@@ -8,12 +8,12 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=linux-firmware
+-PKG_VERSION:=20241110
++PKG_VERSION:=20260221
+ PKG_RELEASE:=2
+ 
+ PKG_SOURCE_URL:=@KERNEL/linux/kernel/firmware
+ PKG_SOURCE:=$(PKG_NAME)-$(PKG_VERSION).tar.xz
+-PKG_HASH:=32e6d3eb5c7fcb69fe5d58976c6deafa0d6552719c6e74835064aff049d25bd7
++PKG_HASH:=bd19acc4c1a02548e09d3df67f987fe6e378df735bab138c1d9e917962056d94
+ 
+ PKG_MAINTAINER:=Felix Fietkau <nbd@nbd.name>
+ 
 --- a/target/linux/mediatek/dts/mt7987a-tenda-be12-pro.dts
 +++ b/target/linux/mediatek/dts/mt7987a-tenda-be12-pro.dts
 @@ -12,7 +12,7 @@
