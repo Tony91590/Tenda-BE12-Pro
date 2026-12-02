@@ -22,8 +22,8 @@ else
     echo "WARNING: diff.patch not found: $PATCH_FILE"
 fi
 
-rm -f package/network/config/netifd/files/sbin/ifdown
-ln -s ifup package/network/config/netifd/files/sbin/ifdown
+# rm -f package/network/config/netifd/files/sbin/ifdown
+# ln -s ifup package/network/config/netifd/files/sbin/ifdown
 
 rm -f package/mtk/applications/mtwifi-cfg/Makefile.orig
 rm -f package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg.orig
