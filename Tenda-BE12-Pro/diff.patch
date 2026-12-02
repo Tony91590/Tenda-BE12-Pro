@@ -1,5 +1,3 @@
-From 1e0cf42fdec20c1d4bf80c6485418a2e3d9761e2 Mon Sep 17 00:00:00 2001
-From: Tony91590 <91764010+Tony91590@users.noreply.github.com>
 --- /dev/null
 +++ b/target/linux/mediatek/patches-6.6/999-ephy-en8811h-01-update-driver-to-v2.0.7.patch
 @@ -0,0 +1,2412 @@
