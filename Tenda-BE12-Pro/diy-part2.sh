@@ -11,6 +11,10 @@
 #
 # Custom build script - Tenda-BE12-Pro
 
+rm -f package/network/config/netifd/files/sbin/ifdown
+ln -s ifup package/network/config/netifd/files/sbin/ifdown
+
+
 #rm -rf package/mtk/applications/luci-app-turboacc-mtk
 
 #git clone https://github.com/kalicyh/ImmortalWrt-tenda_be12-pro.git tmp_imm &&
