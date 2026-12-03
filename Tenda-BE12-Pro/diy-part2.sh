@@ -25,6 +25,7 @@ else
     echo "WARNING: diff.patch not found: $PATCH_FILE"
 fi
 
+rm -f package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc.orig
 rm -f package/base-files/files/bin/config_generate.orig
 rm -f package/base-files/files/etc/shadow.orig
 rm -f package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua.orig
