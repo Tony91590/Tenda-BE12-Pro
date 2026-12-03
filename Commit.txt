@@ -1,3 +1,9 @@
+
+git rm -f package/network/config/netifd/files/sbin/ifdown
+ln -s ifup package/network/config/netifd/files/sbin/ifdown
+git add package/network/config/netifd/files/sbin/ifdown
+
+
 git checkout merge
 
 git fetch origin
