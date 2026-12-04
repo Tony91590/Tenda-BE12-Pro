@@ -23,7 +23,7 @@ git checkout master
 
 git fetch origin
 
-curl -L "https://raw.githubusercontent.com/Tony91590/Tenda-BE12-Pro/refs/heads/perso-test/diff1.patch" -o /tmp/diff.patch
+curl -L "https://raw.githubusercontent.com/Tony91590/Tenda-BE12-Pro/refs/heads/perso-test/diff1.patch" -o /tmp/diff1.patch
 
 git apply --3way /tmp/diff1.patch
 
