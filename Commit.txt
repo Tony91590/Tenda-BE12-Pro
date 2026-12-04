@@ -29,6 +29,6 @@ git apply --3way /tmp/diff.patch
 
 git add -A
 
-git commit -m "Apply perso-test diff patch"
+git commit -m "Apply perso-test diffh"
 
 git push origin master
