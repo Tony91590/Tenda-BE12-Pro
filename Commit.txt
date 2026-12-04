@@ -19,7 +19,7 @@ ln -s ifup package/network/config/netifd/files/sbin/ifdown
 git add package/network/config/netifd/files/sbin/ifdown
 
 
-git checkout merge
+git checkout master
 
 git fetch origin
 
@@ -31,4 +31,4 @@ git add -A
 
 git commit -m "Apply perso-test diff patch"
 
-git push origin merge
+git push origin master
