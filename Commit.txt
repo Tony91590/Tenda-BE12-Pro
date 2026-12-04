@@ -1,6 +1,4 @@
-git checkout merge
-
-git fetch be12
+git checkout be12
 
 curl -L "https://raw.githubusercontent.com/Tony91590/Tenda-BE12-Pro/refs/heads/perso-test/diff.patch" -o /tmp/diff.patch
 
