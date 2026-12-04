@@ -1,8 +1,8 @@
 git checkout merge
 
-git fetch origin
+git fetch be12
 
-curl -L "https://raw.githubusercontent.com/Tony91590/Tenda-BE12-Pro/refs/heads/Pp-putoi/diff.patch" -o /tmp/diff.patch
+curl -L "https://raw.githubusercontent.com/Tony91590/Tenda-BE12-Pro/refs/heads/perso-test/diff.patch" -o /tmp/diff.patch
 
 git apply --3way /tmp/diff.patch
 
