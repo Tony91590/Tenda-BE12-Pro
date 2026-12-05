@@ -44,7 +44,6 @@ rm -f package/base-files/files/etc/banner.orig
 rm -f include/kernel-6.6.orig
 rm -f target/linux/generic/config-6.6.orig
 rm -f package/base-files/image-config.in.orig
-rm -f target/linux/mediatek/filogic/base-files/etc/init.d/bootcount.orig
 rm -f package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc.orig
 rm -f package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc.orig
 rm -f package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js.orig
