@@ -1,3 +1,14 @@
+--- a/target/linux/mediatek/dts/mt7987a-tenda-be12-pro.dts
++++ b/target/linux/mediatek/dts/mt7987a-tenda-be12-pro.dts
+@@ -357,7 +355,7 @@
+ 		#address-cells = <3>;
+ 		#size-cells = <2>;
+ 
+-		wifi@0,0 {
++		mt7992@0,0 {
+ 			compatible = "mediatek,mt76";
+ 			reg = <0x0000 0 0 0 0>;
+ 
 --- a/package/mtk/applications/mtwifi-cfg/Makefile
 +++ b/package/mtk/applications/mtwifi-cfg/Makefile
 @@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
