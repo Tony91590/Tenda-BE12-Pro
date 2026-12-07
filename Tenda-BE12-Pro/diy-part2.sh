@@ -24,6 +24,7 @@ else
     echo "WARNING: diff.patch not found: $PATCH_FILE"
 fi
 
+rm -f target/linux/mediatek/dts/mt7987a-tenda-be12-pro.dts.orig
 rm -f package/mtk/applications/mtwifi-cfg/Makefile.orig
 rm -f package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg.orig
 rm -f package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_utils.lua.orig
