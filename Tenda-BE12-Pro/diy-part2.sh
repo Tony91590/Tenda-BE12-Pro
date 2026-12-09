@@ -25,6 +25,7 @@ fi
 # rm -f package/network/config/netifd/files/sbin/ifdown
 # ln -s ifup package/network/config/netifd/files/sbin/ifdown
 
+rm -f target/linux/mediatek/dts/mt7987a-tenda-be12-pro.dts.orig
 rm -f package/mtk/applications/mtwifi-cfg/Makefile.orig
 rm -f package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg.orig
 rm -f package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_utils.lua.orig
