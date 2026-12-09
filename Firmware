@@ -1,0 +1,4 @@
+ifeq ($(CONFIG_MTK_HWIFI_MT7992),y)
+	$(INSTALL_DIR) $(1)/lib/firmware/
+	$(INSTALL_BIN) ./files/BE12/* $(1)/lib/firmware/
+endif
