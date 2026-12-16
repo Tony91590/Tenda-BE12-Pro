@@ -58,3 +58,6 @@ rm -f feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.cs
 
 # cp -r tmp_imm/package/mtk/applications/luci-app-turboacc-mtk package/mtk/applications/
 # rm -rf tmp_imm
+
+# rm -f package/network/config/netifd/files/sbin/ifdown
+# ln -s ifup package/network/config/netifd/files/sbin/ifdown
