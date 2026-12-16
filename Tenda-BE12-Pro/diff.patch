@@ -9,12 +9,32 @@
  		led-boot = &led_status_green;
  		led-failsafe = &led_status_red;
  		led-running = &led_status_green;
-@@ -136,12 +136,11 @@
- 	};
- };
+@@ -80,13 +80,13 @@
  
--
- &gmac0 {
+ 			partition@0 {
+ 				label = "Bootloader";
+-				reg = <0x00000 0x0300000>;
++				reg = <0x000000 0x0300000>;
+ 				read-only;
+ 			};
+ 
+ 			partition@300000 {
+ 				label = "u-boot-env";
+-				reg = <0x0300000 0x0080000>;
++				reg = <0x300000 0x0080000>;
+ 			};
+ 
+ 			partition@380000 {
+@@ -113,7 +113,7 @@
+ 
+ 			partition@780000 {
+ 				label = "kernel";
+-				reg = <0x780000 0x600000>;
++				reg = <0x780000 0x0600000>;
+ 			};
+ 
+ 			partition@d80000 {
+@@ -141,7 +141,7 @@
  	phy-mode = "2500base-x";
  	status = "okay";
  
@@ -23,24 +43,16 @@
  	nvmem-cell-names = "mac-address";
  
  	fixed-link {
-@@ -151,22 +150,21 @@
- 	};
- };
- 
--
- &gmac1 {
+@@ -156,7 +156,7 @@
  	phy-mode = "internal";
  	phy-handle = <&phy15>;
  	status = "okay";
 -	nvmem-cells = <&macaddr_factory_4 (-3)>;
-+
 +	nvmem-cells = <&macaddr_factory_4 (-2)>;
  	nvmem-cell-names = "mac-address";
  };
  
--
- &gmac2 {
- 	phy-mode = "2500base-x";
+@@ -166,7 +166,7 @@
  	phy-handle = <&phy11>;
  	status = "okay";
  
@@ -61,7 +73,7 @@
  			compatible = "mediatek,mt76";
  			reg = <0x0000 0 0 0 0>;
  
-@@ -370,13 +370,13 @@
+@@ -370,13 +372,13 @@
  
  			band@0 {
  				reg = <0>;
