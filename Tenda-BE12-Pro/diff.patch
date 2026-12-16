@@ -49,15 +49,18 @@
  	nvmem-cell-names = "mac-address";
  };
  
-@@ -354,6 +352,8 @@
+@@ -354,8 +354,10 @@
  	pcie@0,0 {
  		reg = <0x0000 0 0 0 0>;
  		device_type = "pci";
 +		#address-cells = <3>;
 +		#size-cells = <2>;
  
- 		mt7992@0,0 {
+-		mt7992@0,0 {
++		wifi@0,0 {
  			compatible = "mediatek,mt76";
+ 			reg = <0x0000 0 0 0 0>;
+ 
 @@ -370,13 +370,13 @@
  
  			band@0 {
