@@ -1,0 +1,112 @@
+
+#!/bin/sh
+
+case "$INTERFACE:$ACTION" in
+	wan6:ifup|wan6:ifdown|wan6:ifupdate|lan:ifup)
+		;;
+	*)
+		exit 0
+		;;
+esac
+
+lock="/tmp/odhcpd-sync.lock"
+pending="/tmp/odhcpd-sync.pending"
+state="/tmp/odhcpd-sync.state"
+
+# Acquire lock or notify the running worker
+if mkdir "$lock" 2>/dev/null; then
+	start_worker=1
+else
+	touch "$pending" 2>/dev/null
+	if mkdir "$lock" 2>/dev/null; then
+		start_worker=1
+	else
+		start_worker=0
+	fi
+fi
+
+[ "$start_worker" = "1" ] || exit 0
+
+(
+	sync_network() {
+		local status wan_up prefix mask pd lladdr current previous attempt
+
+		sleep 8
+
+		# Verify LAN availability
+		status="$(ubus call network.interface.lan status 2>/dev/null)"
+		[ "$(printf '%s' "$status" | jsonfilter -e '@.up')" = "true" ] || return 1
+
+		# Wait for a valid LAN link-local address
+		lladdr=""
+
+		for attempt in 1 2 3 4 5 6; do
+			lladdr="$(ip -6 -o addr show dev br-lan scope link 2>/dev/null |
+				awk '$4 ~ /^fe80:/ && $0 !~ /tentative|dadfailed/ {
+					print $4
+					exit
+				}')"
+
+			[ -n "$lladdr" ] && break
+			sleep 5
+		done
+
+		if [ -z "$lladdr" ]; then
+			logger -t odhcpd-sync "LAN link-local unavailable; reload skipped"
+			return 1
+		fi
+
+		# Read delegated WAN6 prefix
+		status="$(ubus call network.interface.wan6 status 2>/dev/null)"
+		wan_up="$(printf '%s' "$status" | jsonfilter -e '@.up')"
+		pd="none"
+
+		if [ "$wan_up" = "true" ]; then
+			prefix="$(printf '%s' "$status" |
+				jsonfilter -e '@.ipv6-prefix[0].address')"
+			mask="$(printf '%s' "$status" |
+				jsonfilter -e '@.ipv6-prefix[0].mask')"
+
+			if [ -n "$prefix" ] && [ -n "$mask" ]; then
+				pd="$prefix/$mask"
+			fi
+		fi
+
+		# Compare network state
+		current="PD=$pd LL=$lladdr"
+		previous="$(cat "$state" 2>/dev/null)"
+
+		[ "$current" = "$previous" ] && return 0
+
+		# Reload odhcpd only when network state changes
+		if /etc/init.d/odhcpd reload; then
+			printf '%s\n' "$current" > "$state.tmp" &&
+				mv "$state.tmp" "$state"
+
+			logger -t odhcpd-sync "Network state synchronized: $current"
+		else
+			logger -t odhcpd-sync "ERROR: odhcpd reload failed"
+		fi
+	}
+
+	while :; do
+		rm -f "$pending"
+
+		sync_network
+
+		# Process events received during synchronization
+		[ -e "$pending" ] && continue
+
+		# Release lock atomically
+		if rmdir "$lock" 2>/dev/null; then
+			# Catch an event arriving during lock release
+			if [ -e "$pending" ]; then
+				mkdir "$lock" 2>/dev/null || break
+				continue
+			fi
+			break
+		fi
+	done
+) &
+
+exit 0
