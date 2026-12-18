@@ -1,0 +1,31 @@
+From a94c9e6ebc04b130533b8e77eb39563cdc4f5801 Mon Sep 17 00:00:00 2001
+From: Anthony LEFEBVRE <tony91590@hotmail.com>
+Date: Fri, 20 Nov 2026 17:46:54 +0000
+Subject: [PATCH] luci-app-upnp: fix nftables UPnP rule parsing
+
+The nftables output includes counter information between the destination port and the DNAT target.
+
+This caused the existing regular expression in the LuCI UPnP backend to fail to detect active port forwarding rules.
+
+Update the regular expression to handle the additional nftables fields and correctly extract the protocol, external port, internal IP address and internal port.
+
+This fixes the issue where active UPnP port mappings were not displayed in the LuCI interface.
+
+Signed-off-by: Anthony LEFEBVRE <tony91590@hotmail.com>
+---
+ applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp b/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp
+index f72b57b7ba84..c9c1f78c4f9b 100644
+--- a/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp
++++ b/applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp
+@@ -67,7 +67,7 @@ const methods = {
+ 
+ 			if (nft) {
+ 				for (let line = nft.read('line'), num = 1; length(line); line = nft.read('line')) {
+-					let m = match(line, /^\t\tiif ".+" @nh,72,8 (0x6|0x11) th dport ([0-9]+) dnat ip to ([0-9.]+):([0-9]+)/);
++					let m = match(line, /^.*iif ".+" @nh,72,8 (0x6|0x11) th dport ([0-9]+).*dnat ip to ([0-9.]+):([0-9]+)/);
+ 
+ 					if (m) {
+ 						push(rules, {
