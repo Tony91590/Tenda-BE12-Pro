@@ -306,4 +306,19 @@ rm -f include/kernel-defaults.mk.orig
 
 cp $GITHUB_WORKSPACE/Tenda-BE12-Pro/db.patch package/firmware/wireless-regdb/patches/
 
+mkdir -p target/linux/mediatek/filogic/base-files/etc/hotplug.d/iface
+
+cat > target/linux/mediatek/filogic/base-files/etc/hotplug.d/iface/99-odhcpd-reload <<'ODHCPD_EOF'
+#!/bin/sh
+
+[ "$ACTION" = "ifup" ] || exit 0
+
+if [ "$INTERFACE" = "wan6" ]; then
+        sleep 10
+        /etc/init.d/odhcpd reload
+fi
+ODHCPD_EOF
+
+chmod 0755 target/linux/mediatek/filogic/base-files/etc/hotplug.d/iface/99-odhcpd-reload
+
 echo "Done ✔"
