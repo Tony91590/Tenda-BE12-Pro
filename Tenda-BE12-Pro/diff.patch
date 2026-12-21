@@ -323,13 +323,13 @@
  		fi
  		;;
  	esac
-@@ -73,52 +76,8 @@ start_service() {
+@@ -73,52 +76,7 @@ start_service() {
  	config_get "tcpcca" "config" "tcpcca" "cubic"
  	sysctl -w net.ipv4.tcp_congestion_control="$tcpcca" >"/dev/null"
  
 -	uci -q commit "firewall"
  	/etc/init.d/firewall restart >"/dev/null" 2>&1
- 	available_interfaces=""
+-	available_interfaces=""
 -for iface in eth0 eth1 wan; do
 -    if ifconfig $iface 2>&1 | grep -qv "error fetching interface information"; then
 -        echo "$iface interface detected."
@@ -376,7 +376,7 @@
  }
  
  reload_service() {
-@@ -126,10 +85,9 @@ reload_service() {
+@@ -126,10 +84,9 @@ reload_service() {
  }
  
  stop_service() {
