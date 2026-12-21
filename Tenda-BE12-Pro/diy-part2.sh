@@ -172,4 +172,20 @@ rm -f feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/statu
 
 cp $GITHUB_WORKSPACE/Tenda-BE12-Pro/db.patch package/firmware/wireless-regdb/patches/
 
+echo "[4.1] Enabling WED for mt7996e..."
+
+MT76_MAKEFILE="package/kernel/mt76/Makefile"
+
+if [ ! -f "$MT76_MAKEFILE" ]; then
+    echo "ERROR: mt76 Makefile not found: $MT76_MAKEFILE"
+    exit 1
+fi
+
+if grep -qF 'MODPARAMS.mt7996e:=wed_enable=Y' "$MT76_MAKEFILE"; then
+    echo "mt7996e WED already enabled, skipping."
+else
+    sed -i '/AUTOLOAD:=$(call AutoProbe,mt7996e)/a \  MODPARAMS.mt7996e:=wed_enable=Y' "$MT76_MAKEFILE"
+    echo "✓ mt7996e WED enabled successfully."
+fi
+
 echo "Done ✔"
