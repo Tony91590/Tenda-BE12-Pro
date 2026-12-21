@@ -172,7 +172,7 @@ rm -f feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/statu
 
 cp $GITHUB_WORKSPACE/Tenda-BE12-Pro/db.patch package/firmware/wireless-regdb/patches/
 
-echo "[4.1] Enabling WED for mt7996e..."
+echo "[7] Enabling WED for mt7996e..."
 
 MT76_MAKEFILE="package/kernel/mt76/Makefile"
 
