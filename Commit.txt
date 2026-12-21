@@ -19,7 +19,7 @@ ln -s ifup package/network/config/netifd/files/sbin/ifdown
 git add package/network/config/netifd/files/sbin/ifdown
 
 
-git checkout master
+git checkout Tenda-BE12-Pro
 
 git fetch origin
 
@@ -29,6 +29,6 @@ git apply --3way /tmp/diff1.patch
 
 git add -A
 
-git commit -m "Apply perso-test diffh"
+git commit -m "Apply perso-test diff"
 
-git push origin master
+git push origin Tenda-BE12-Pro
