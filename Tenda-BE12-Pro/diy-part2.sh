@@ -168,6 +168,7 @@ chmod +x files/etc/uci-defaults/99-default-settings
 PATCH_FILE="$GITHUB_WORKSPACE/Tenda-BE12-Pro/diff.patch"
 patch -p1 < "$PATCH_FILE"
 
+rm -f applications/luci-app-upnp/root/usr/share/rpcd/ucode/luci.upnp.orig
 rm -f feeds/luci/modules/luci-mod-status/htdocs/luci-static/resources/view/status/include/10_system.js.orig
 
 cp $GITHUB_WORKSPACE/Tenda-BE12-Pro/db.patch package/firmware/wireless-regdb/patches/
