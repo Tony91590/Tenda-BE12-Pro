@@ -17,8 +17,8 @@ on:
     - cron: 0 16 * * *
 
 env:
-  REPO_URL: https://github.com/Tony91590/openwrt
-  REPO_BRANCH: wed-7987
+  REPO_URL: https://github.com/JiaY-shi/openwrt
+  REPO_BRANCH: mediatek-mt7987-wed
   REPO_COMMIT: 
   FEEDS_CONF: feeds.conf.default
   CONFIG_FILE: Tenda-BE12-Pro/.config
