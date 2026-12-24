@@ -57,6 +57,7 @@
 -
  	if (!is_magic_tag_valid(skb))
  		return NF_ACCEPT;
+ 
 --- a/feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css
 +++ b/feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css
 @@ -1380,6 +1380,7 @@ footer > a {
