@@ -1,5 +1,5 @@
---- a/target/​linux/​mediatek/​files-6.6/​drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c
-+++ b/target/​linux/​mediatek/​files-6.6/​drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c
+--- a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c
++++ b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c
 @@ -950,44 +950,6 @@
  	}
  
