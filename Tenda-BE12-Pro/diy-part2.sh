@@ -25,7 +25,7 @@ else
 fi
 
 rm -f feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css.orig
-
+rm -f target/​linux/​mediatek/​files-6.6/​drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c.orig
 #rm -rf package/mtk/applications/luci-app-turboacc-mtk
 
 #git clone https://github.com/kalicyh/ImmortalWrt-tenda_be12-pro.git tmp_imm &&
