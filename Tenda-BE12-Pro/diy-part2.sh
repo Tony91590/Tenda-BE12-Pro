@@ -11,31 +11,65 @@
 #
 # Custom build script - Tenda-BE12-Pro
 
+set -e
+
+echo "[INFO] Converting turboacc.js line endings..."
+
 sed -i 's/\r$//' package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
+
+echo "[OK] turboacc.js line endings converted."
+
+echo "[INFO] Updating default settings..."
 
 sed -i 's/default-settings-chn/default-settings/g' include/target.mk
 
+echo "[OK] Default settings updated."
+
+echo "[INFO] Removing existing ifdown..."
+
 rm -f package/network/config/netifd/files/sbin/ifdown
 
+echo "[OK] Existing ifdown removed."
+
+echo "[INFO] Creating ifdown symlink..."
+
 ln -s ifup package/network/config/netifd/files/sbin/ifdown
+
+echo "[OK] Symlink ifdown -> ifup created."
 
 # Apply custom diff patch
 PATCH_FILE="$GITHUB_WORKSPACE/Tenda-BE12-Pro/diff.patch"
 
 if [ -f "$PATCH_FILE" ]; then
+    echo "[INFO] Applying custom diff.patch..."
     patch -p1 < "$PATCH_FILE"
+    echo "[OK] Custom diff.patch applied successfully."
 else
-    echo "WARNING: diff.patch not found: $PATCH_FILE"
+    echo "[WARNING] diff.patch not found: $PATCH_FILE"
 fi
 
+echo "[INFO] Removing patch backup files..."
+
 rm -f package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js.orig
+echo "[OK] turboacc.js.orig removed."
+
 rm -f package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc.orig
+echo "[OK] turboacc.orig (init.d) removed."
+
 rm -f package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc.orig
+echo "[OK] turboacc.orig (uci-defaults) removed."
+
 rm -f package/base-files/files/bin/config_generate.orig
+echo "[OK] config_generate.orig removed."
+
 rm -f package/base-files/files/etc/shadow.orig
+echo "[OK] shadow.orig removed."
+
 rm -f package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua.orig
+echo "[OK] mtwifi_defs.lua.orig removed."
+
 rm -f feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css.orig
-rm -f feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css.orig
+echo "[OK] cascade.css.orig removed."
 
 #rm -rf package/mtk/applications/luci-app-turboacc-mtk
 
@@ -52,3 +86,5 @@ rm -f feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.cs
 
 # cp -r tmp_imm/package/mtk/applications/luci-app-turboacc-mtk package/mtk/applications/
 # rm -rf tmp_imm
+
+echo "[OK] All DIY part 2 operations completed successfully."
