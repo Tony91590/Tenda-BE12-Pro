@@ -1,4 +1,3 @@
-
 --- a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
 +++ b/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
 @@ -1023,9 +1023,9 @@ function buildForm(features, config) {
