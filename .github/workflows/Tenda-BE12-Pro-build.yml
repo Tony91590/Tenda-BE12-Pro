@@ -57,7 +57,7 @@ jobs:
           fetch-depth: 0
 
       # -----------------------------------------------
-      # Restaurer le cache compilateur au plus tôt
+      # Restaurer le cache compilateur
       # -----------------------------------------------
 
       - name: Restaurer le cache compilateur
