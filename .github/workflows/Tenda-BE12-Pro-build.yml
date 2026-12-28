@@ -57,6 +57,20 @@ jobs:
           fetch-depth: 0
 
       # -----------------------------------------------
+      # Restaurer le cache compilateur au plus tôt
+      # -----------------------------------------------
+
+      - name: Restaurer le cache compilateur
+        id: ccache-restore
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: .ccache
+          key: ${{ runner.os }}-tenda-be12-pro-ccache-${{ github.ref_name }}-${{ hashFiles('Tenda-BE12-Pro/.config') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-tenda-be12-pro-ccache-${{ github.ref_name }}-${{ hashFiles('Tenda-BE12-Pro/.config') }}-
+            ${{ runner.os }}-tenda-be12-pro-ccache-
+
+      # -----------------------------------------------
       # Initialiser Ubuntu 22.04 natif (sans Docker)
       # -----------------------------------------------
 
@@ -121,20 +135,6 @@ jobs:
           key: ${{ runner.os }}-tenda-be12-pro-dl-${{ hashFiles('Tenda-BE12-Pro/.config') }}
           restore-keys: |
             ${{ runner.os }}-tenda-be12-pro-dl-
-
-      # -----------------------------------------------
-      # Restaurer le cache compilateur
-      # -----------------------------------------------
-
-      - name: Restaurer le cache compilateur
-        id: ccache-restore
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: .ccache
-          key: ${{ runner.os }}-tenda-be12-pro-ccache-${{ github.ref_name }}-${{ hashFiles('Tenda-BE12-Pro/.config') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-tenda-be12-pro-ccache-${{ github.ref_name }}-${{ hashFiles('Tenda-BE12-Pro/.config') }}-
-            ${{ runner.os }}-tenda-be12-pro-ccache-
 
       # -----------------------------------------------
       # Restaurer le cache Host/Toolchain
