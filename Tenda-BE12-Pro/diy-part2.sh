@@ -11,9 +11,13 @@
 #
 # Custom build script - Tenda-BE12-Pro
 
-#sed -i 's/\r$//' package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
+sed -i 's/\r$//' package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
 
-#sed -i 's/default-settings-chn/default-settings/g' include/target.mk
+sed -i 's/default-settings-chn/default-settings/g' include/target.mk
+
+rm -f package/network/config/netifd/files/sbin/ifdown
+
+ln -s ifup package/network/config/netifd/files/sbin/ifdown
 
 # Apply custom diff patch
 PATCH_FILE="$GITHUB_WORKSPACE/Tenda-BE12-Pro/diff.patch"
