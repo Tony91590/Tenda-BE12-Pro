@@ -32,12 +32,13 @@ env:
   UPLOAD_FIRMWARE: 'true'
   UPLOAD_RELEASE: 'true'
   UPLOAD_PACKAGES: 'true'
+  CACHE_VERSION: v1
   TZ: Europe/Paris
   DEBIAN_FRONTEND: noninteractive
-  CCACHE_DIR: ${{ github.workspace }}/.ccache
+  CCACHE_DIR: ${{ github.workspace }}/openwrt/.ccache
   CCACHE_COMPRESS: 'true'
   CCACHE_MAXSIZE: 3000M
-  CCACHE_BASEDIR: ${{ github.workspace }}
+  CCACHE_BASEDIR: ${{ github.workspace }}/openwrt
 
 permissions:
   contents: write
@@ -55,20 +56,6 @@ jobs:
         uses: actions/checkout@v7.0.0
         with:
           fetch-depth: 0
-
-      # -----------------------------------------------
-      # Restaurer le cache compilateur
-      # -----------------------------------------------
-
-      - name: Restaurer le cache compilateur
-        id: ccache-restore
-        uses: actions/cache/restore@v6.1.0
-        with:
-          path: .ccache
-          key: ${{ runner.os }}-tenda-be12-pro-ccache-${{ github.ref_name }}-${{ hashFiles('Tenda-BE12-Pro/.config') }}-${{ github.sha }}
-          restore-keys: |
-            ${{ runner.os }}-tenda-be12-pro-ccache-${{ github.ref_name }}-${{ hashFiles('Tenda-BE12-Pro/.config') }}-
-            ${{ runner.os }}-tenda-be12-pro-ccache-
 
       # -----------------------------------------------
       # Initialiser Ubuntu 22.04 natif (sans Docker)
@@ -91,24 +78,6 @@ jobs:
           df -hT
 
       # -----------------------------------------------
-      # Préparer le cache compilateur
-      # -----------------------------------------------
-
-      - name: Préparer le cache compilateur
-        run: |
-          set -euo pipefail
-
-          if ! command -v ccache >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y ccache
-          fi
-
-          mkdir -p "$CCACHE_DIR"
-          ccache -M "$CCACHE_MAXSIZE"
-          ccache --zero-stats || true
-          ccache --show-config | sed -n '1,20p'
-
-      # -----------------------------------------------
       # Télécharger les sources
       # -----------------------------------------------
 
@@ -125,6 +94,17 @@ jobs:
           fi
 
       # -----------------------------------------------
+      # Préparer les dossiers de cache
+      # -----------------------------------------------
+
+      - name: Préparer les dossiers de cache
+        run: |
+          set -euo pipefail
+
+          mkdir -p openwrt/dl
+          mkdir -p openwrt/.ccache
+
+      # -----------------------------------------------
       # Restaurer le cache des téléchargements
       # -----------------------------------------------
 
@@ -132,9 +112,33 @@ jobs:
         uses: actions/cache@v6.1.0
         with:
           path: openwrt/dl
-          key: ${{ runner.os }}-tenda-be12-pro-dl-${{ hashFiles('Tenda-BE12-Pro/.config') }}
+          key: ${{ runner.os }}-${{ env.REPO_BRANCH }}-dl-${{ env.CACHE_VERSION }}
           restore-keys: |
-            ${{ runner.os }}-tenda-be12-pro-dl-
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-dl-${{ env.CACHE_VERSION }}-
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-dl-
+
+      # -----------------------------------------------
+      # Nettoyer le cache Go temporaire
+      # -----------------------------------------------
+
+      - name: Nettoyer le cache Go temporaire
+        run: |
+          rm -rf openwrt/dl/go-mod-cache
+
+      # -----------------------------------------------
+      # Restaurer le cache compilateur
+      # -----------------------------------------------
+
+      - name: Restaurer le cache compilateur
+        id: ccache-restore
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: openwrt/.ccache
+          key: ${{ runner.os }}-${{ env.REPO_BRANCH }}-ccache-${{ env.CACHE_VERSION }}-${{ hashFiles('Tenda-BE12-Pro/.config', 'Tenda-BE12-Pro/diy-part1.sh', 'Tenda-BE12-Pro/diy-part2.sh') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-ccache-${{ env.CACHE_VERSION }}-${{ hashFiles('Tenda-BE12-Pro/.config', 'Tenda-BE12-Pro/diy-part1.sh', 'Tenda-BE12-Pro/diy-part2.sh') }}-
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-ccache-${{ env.CACHE_VERSION }}-
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-ccache-
 
       # -----------------------------------------------
       # Restaurer le cache Host/Toolchain
@@ -151,11 +155,29 @@ jobs:
             openwrt/build_dir/host
             openwrt/build_dir/hostpkg
             openwrt/build_dir/toolchain-*
-          key: ${{ runner.os }}-tenda-be12-pro-host-toolchain-${{ github.ref_name }}-${{ hashFiles('openwrt/tools/**', 'openwrt/toolchain/**', 'openwrt/include/**', 'Tenda-BE12-Pro/.config') }}-${{ github.sha }}
+          key: ${{ runner.os }}-${{ env.REPO_BRANCH }}-host-toolchain-${{ env.CACHE_VERSION }}-${{ hashFiles('openwrt/tools/**', 'openwrt/toolchain/**', 'openwrt/include/**', 'Tenda-BE12-Pro/.config') }}-${{ github.sha }}
           restore-keys: |
-            ${{ runner.os }}-tenda-be12-pro-host-toolchain-${{ github.ref_name }}-${{ hashFiles('openwrt/tools/**', 'openwrt/toolchain/**', 'openwrt/include/**', 'Tenda-BE12-Pro/.config') }}-
-            ${{ runner.os }}-tenda-be12-pro-host-toolchain-${{ github.ref_name }}-
-            ${{ runner.os }}-tenda-be12-pro-host-toolchain-
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-host-toolchain-${{ env.CACHE_VERSION }}-${{ hashFiles('openwrt/tools/**', 'openwrt/toolchain/**', 'openwrt/include/**', 'Tenda-BE12-Pro/.config') }}-
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-host-toolchain-${{ env.CACHE_VERSION }}-
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-host-toolchain-
+
+      # -----------------------------------------------
+      # Préparer le cache compilateur
+      # -----------------------------------------------
+
+      - name: Préparer le cache compilateur
+        run: |
+          set -euo pipefail
+
+          if ! command -v ccache >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ccache
+          fi
+
+          mkdir -p "$CCACHE_DIR"
+          ccache -M "$CCACHE_MAXSIZE"
+          ccache --zero-stats || true
+          ccache --show-config | sed -n '1,20p'
 
       # -----------------------------------------------
       # Charger feeds.conf.default et DIY P1
@@ -299,8 +321,17 @@ jobs:
         if: always() && steps.ccache-restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@v6.1.0
         with:
-          path: .ccache
+          path: openwrt/.ccache
           key: ${{ steps.ccache-restore.outputs.cache-primary-key }}
+
+      # -----------------------------------------------
+      # Supprimer le cache Go avant sauvegarde de dl
+      # -----------------------------------------------
+
+      - name: Nettoyer le cache Go avant sauvegarde
+        if: always()
+        run: |
+          rm -rf openwrt/dl/go-mod-cache
 
       # -----------------------------------------------
       # Sauvegarder le cache Host/Toolchain
