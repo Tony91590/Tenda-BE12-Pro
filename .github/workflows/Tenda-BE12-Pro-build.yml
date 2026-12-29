@@ -233,7 +233,119 @@ jobs:
           BUILDER
 
       # -----------------------------------------------
-      # Compilation OpenWrt
+      # Compilation initiale du noyau Linux 6.6
+      # (BUILDER)
+      # -----------------------------------------------
+
+      - name: Compiler le noyau Linux 6.6
+        run: |
+          set -e
+
+          runuser -u builder -- bash -s <<'BUILDER'
+          set -e
+
+          cd /workdir/openwrt
+
+          export FORCE_UNSAFE_CONFIGURE=1
+
+          echo "===== Compilation initiale du noyau ====="
+
+          make target/linux/compile -j"$(nproc)"
+
+          BUILDER
+
+      # -----------------------------------------------
+      # Restaurer EN8811H dans le Makefile du noyau
+      # (BUILDER)
+      # -----------------------------------------------
+
+      - name: Restaurer le pilote Airoha EN8811H
+        run: |
+          set -e
+
+          runuser -u builder -- bash -s <<'BUILDER'
+          set -e
+
+          cd /workdir/openwrt
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          SRC_DIR = Path.cwd()
+
+          # Rechercher le Makefile du noyau Linux 6.6
+          phy_files = list(SRC_DIR.glob(
+              "build_dir/target-*/linux-mediatek_*/linux-6.6.*/drivers/net/phy/Makefile"
+          ))
+
+          if not phy_files:
+              raise SystemExit(
+                  "[ERROR] Makefile du noyau Linux 6.6 introuvable"
+              )
+
+          bad_blk = (
+              "air_en8811-y := air_en8811h_main.o air_en8811h_api.o\n"
+              "obj-$(CONFIG_AIR_EN8811H_PHY)   += air_en8811.o"
+          )
+
+          fixed_blk = (
+              "obj-$(CONFIG_AIR_EN8811H_PHY)   += air_en8811h.o"
+          )
+
+          restored = False
+
+          for phy_mk in phy_files:
+              pm = phy_mk.read_text(encoding="utf-8")
+
+              if bad_blk in pm:
+                  pm = pm.replace(bad_blk, fixed_blk)
+                  phy_mk.write_text(pm, encoding="utf-8")
+
+                  print(f"[OK] Restored EN8811H in {phy_mk}")
+                  restored = True
+
+              elif fixed_blk in pm:
+                  print(f"[OK] EN8811H already restored in {phy_mk}")
+                  restored = True
+
+          if not restored:
+              raise SystemExit(
+                  "[ERROR] Déclaration EN8811H attendue introuvable"
+              )
+
+          PY
+
+          BUILDER
+
+      # -----------------------------------------------
+      # Recompiler le noyau après correction EN8811H
+      # (BUILDER)
+      # -----------------------------------------------
+
+      - name: Recompiler le noyau avec EN8811H restauré
+        run: |
+          set -e
+
+          runuser -u builder -- bash -s <<'BUILDER'
+          set -e
+
+          cd /workdir/openwrt
+
+          export FORCE_UNSAFE_CONFIGURE=1
+
+          echo "===== Recompilation du noyau Linux 6.6 ====="
+
+          make target/linux/compile -j1 V=s
+
+          echo "===== Vérification EN8811H ====="
+
+          find build_dir/target-*/linux-mediatek_*/linux-6.6.*/drivers/net/phy \
+            -name 'air_en8811h.o' -o -name 'air_en8811.o'
+
+          BUILDER
+
+      # -----------------------------------------------
+      # Compilation complète OpenWrt
       # (BUILDER)
       # -----------------------------------------------
 
