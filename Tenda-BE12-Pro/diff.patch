@@ -1,3 +1,35 @@
+--- a/target/linux/mediatek/image/filogic.mk
++++ b/target/linux/mediatek/image/filogic.mk
+@@ -351,6 +351,29 @@ endif
+ endef
+ TARGET_DEVICES += bananapi_bpi-r3-mini
+ 
++define Build/tenda-mkdualimageheader
++	printf '%b' "\x47\x6f\x64\x31\x00\x00\x00\x00" >"$@.new"
++	gzip -c "$@" | tail -c8 >>"$@.new"
++	cat "$@" >>"$@.new"
++	mv "$@.new" "$@"
++endef
++
++define Device/tenda_be12-pro
++  DEVICE_VENDOR := Tenda
++  DEVICE_MODEL := BE12 Pro
++  DEVICE_DTS := mt7987a-tenda-be12-pro
++  DEVICE_DTS_DIR := ../dts
++  DEVICE_PACKAGES := mt798x-2p5g-phy-firmware-internal blkid airoha-en8811h-firmware kmod-phy-airoha-en8811h kmod-mt7992-firmware
++  UBINIZE_OPTS := -E 5
++  BLOCKSIZE := 128k
++  PAGESIZE := 2048
++  KERNEL_LOADADDR := 0x40000000
++  KERNEL_INITRAMFS := kernel-bin | lzma | \
++        fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
++  IMAGE/sysupgrade.bin := append-kernel | tenda-mkdualimageheader | sysupgrade-tar kernel=$$$$@ | append-metadata
++endef
++TARGET_DEVICES += tenda_be12-pro
++
+ define Device/bananapi_bpi-r4-lite
+   DEVICE_VENDOR := Bananapi
+   DEVICE_MODEL := BPi-R4 Lite
 --- /dev/null
 +++ b/target/linux/mediatek/dts/mt7987a-tenda-be12-pro.dts
 @@ -0,0 +1,418 @@
@@ -508,52 +540,6 @@ index 37d81a00819..9e2606545b0 100644
  CONFIG_NVMEM_BLOCK=y
  CONFIG_NVMEM_LAYOUTS=y
  CONFIG_NVMEM_LAYOUT_ADTRAN=y
-diff --git a/target/linux/mediatek/image/filogic.mk b/target/linux/mediatek/image/filogic.mk
-index 75195270f22..1a43dae4f5d 100644
---- a/target/linux/mediatek/image/filogic.mk
-+++ b/target/linux/mediatek/image/filogic.mk
-@@ -825,6 +825,14 @@ define Device/h3c_magic-nx30-pro
- endef
- TARGET_DEVICES += h3c_magic-nx30-pro
- 
-+
-+define Build/tenda-mkdualimageheader
-+	printf '%b' "\x47\x6f\x64\x31\x00\x00\x00\x00" >"$@.new"
-+	gzip -c "$@" | tail -c8 >>"$@.new"
-+	cat "$@" >>"$@.new"
-+	mv "$@.new" "$@"
-+endef
-+
- define Device/hiveton-h5000m
-   DEVICE_VENDOR := Hiveton
-   DEVICE_MODEL := H5000M
-@@ -1762,3 +1770,26 @@ define Device/zyxel_nwa50ax-pro
-   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
- endef
- TARGET_DEVICES += zyxel_nwa50ax-pro
-+
-+define Device/tenda_be12-pro
-+  DEVICE_VENDOR := Tenda
-+  DEVICE_MODEL := BE12 Pro
-+  DEVICE_DTS := mt7987a-tenda-be12-pro
-+  DEVICE_DTS_DIR := ../dts
-+  DEVICE_PACKAGES := kmod-mt798x-2p5g-phy mt798x-2p5g-phy-firmware-internal \
-+	kmod-phy-airoha-en8811h airoha-en8811h-firmware \
-+	kmod-mediatek_hnat kmod-mtk_wed kmod-warp \
-+	kmod-mt_wifi7 kmod-mt7992 kmod-mt799a kmod-mt_hwifi \
-+	mtwifi-cfg luci-app-mtwifi-cfg luci-app-turboacc-mtk luci-app-eqos-mtk \
-+	kmod-gpio-button-hotplug kmod-leds-gpio kmod-crypto-hw-safexcel kmod-mtd-rw
-+  UBINIZE_OPTS := -E 5
-+  BLOCKSIZE := 128k
-+  PAGESIZE := 2048
-+  KERNEL_LOADADDR := 0x40000000
-+  KERNEL_INITRAMFS := kernel-bin | lzma | \
-+	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
-+  IMAGE/sysupgrade.bin := append-kernel | tenda-mkdualimageheader | sysupgrade-tar kernel=$$$$@ | append-metadata
-+  SUPPORTED_DEVICES += tenda,be12-pro
-+endef
-+TARGET_DEVICES += tenda_be12-pro
-+
 diff --git a/target/linux/mediatek/patches-6.6/9995-hack.patch b/target/linux/mediatek/patches-6.6/9995-hack.patch
 index 9ebff2a5704..222a2ceb0f8 100644
 --- a/target/linux/mediatek/patches-6.6/9995-hack.patch
