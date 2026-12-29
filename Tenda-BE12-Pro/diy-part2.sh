@@ -50,29 +50,24 @@ fi
 
 echo "[INFO] Removing patch backup files..."
 
-rm -f package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js.orig
-echo "[OK] turboacc.js.orig removed."
+rm -f \
+package/kernel/linux/modules/netdevices.mk.orig \
+package/mtk/drivers/mt_hwifi/Makefile.orig \
+target/linux/mediatek/filogic/base-files/etc/board.d/02_network.orig \
+target/linux/mediatek/filogic/config-6.6.orig \
+target/linux/mediatek/image/filogic.mk.orig \
+target/linux/mediatek/patches-6.6/9995-hack.patch.orig \
+package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat.orig \
+package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js.orig \
+package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc.orig \
+package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc.orig \
+target/linux/mediatek/patches-6.6/999991-mtk_eth_soc-reset-sent-ppd-per-rx-desc.patch.orig \
+package/base-files/files/bin/config_generate.orig \
+package/base-files/files/etc/shadow.orig \
+package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua.orig \
+feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css.orig
 
-rm -f package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc.orig
-echo "[OK] turboacc.orig (init.d) removed."
-
-rm -f package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc.orig
-echo "[OK] turboacc.orig (uci-defaults) removed."
-
-rm -f package/base-files/files/bin/config_generate.orig
-echo "[OK] config_generate.orig removed."
-
-rm -f package/base-files/files/etc/shadow.orig
-echo "[OK] shadow.orig removed."
-
-rm -f package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua.orig
-echo "[OK] mtwifi_defs.lua.orig removed."
-
-rm -f feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css.orig
-echo "[OK] cascade.css.orig removed."
-
-rm -f package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat.orig
-echo "[OK] mt7992.1.dat.orig removed."
+echo "Suppression des fichiers .orig terminée."
 
 #rm -rf package/mtk/applications/luci-app-turboacc-mtk
 
