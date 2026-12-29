@@ -1,3 +1,158 @@
+--- a/package/kernel/linux/modules/netdevices.mk
++++ b/package/kernel/linux/modules/netdevices.mk
+@@ -499,8 +499,8 @@ define KernelPackage/phy-airoha-en8811h
+   DEPENDS:=+airoha-en8811h-firmware +kmod-libphy
+   KCONFIG:=CONFIG_AIR_EN8811H_PHY
+   FILES:= \
+-   $(LINUX_DIR)/drivers/net/phy/air_en8811.ko
+-  AUTOLOAD:=$(call AutoLoad,20,air_en8811h,1)
++   $(LINUX_DIR)/drivers/net/phy/air_en8811h.ko
++  AUTOLOAD:=$(call AutoLoad,18,air_en8811h,1)
+ endef
+ 
+ define KernelPackage/phy-airoha-en8811h/description
+diff --git a/package/mtk/drivers/mt_hwifi/Makefile b/package/mtk/drivers/mt_hwifi/Makefile
+index 4bc2e8d7e09..6bcf4929881 100644
+--- a/package/mtk/drivers/mt_hwifi/Makefile
++++ b/package/mtk/drivers/mt_hwifi/Makefile
+@@ -344,6 +344,8 @@ endif
+ 
+ ifeq ($(CONFIG_MTK_HWIFI_MEM_SHRINK),y)
+ 	MTK_HWIFI_C_FLAGS+=CONFIG_HWIFI_MEM_SHRINK=y
++else
++	MTK_HWIFI_C_FLAGS+=CONFIG_HWIFI_MEM_SHRINK=n
+ endif
+ 
+ ifeq ($(CONFIG_PACKAGE_kmod-mt_wifi_cmn),y)
+diff --git a/target/linux/mediatek/filogic/base-files/etc/board.d/02_network b/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
+index 761577d5a87..bb97040f438 100644
+--- a/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
++++ b/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
+@@ -215,6 +215,9 @@ mediatek_setup_interfaces()
+ 	mediatek,mt7987a-spim-nand-cob*)
+ 		ucidef_set_interfaces_lan_wan "eth0 eth2" eth1
+ 		;;
++	tenda,be12-pro)
++		ucidef_set_interfaces_lan_wan "lan3 lan4 lan5 eth1" eth2
++		;;
+ 	hiveton,h5000m|\
+ 	mediatek,mt7987*)
+ 		ucidef_set_interfaces_lan_wan "eth0 hnat" eth1
+diff --git a/target/linux/mediatek/filogic/config-6.6 b/target/linux/mediatek/filogic/config-6.6
+index 37d81a00819..9e2606545b0 100644
+--- a/target/linux/mediatek/filogic/config-6.6
++++ b/target/linux/mediatek/filogic/config-6.6
+@@ -2,7 +2,7 @@ CONFIG_64BIT=y
+ # CONFIG_AHCI_MTK is not set
+ # CONFIG_AIROHA_AN8801_PHY is not set
+ # CONFIG_AIROHA_EN8801SC_PHY is not set
+-# CONFIG_AIR_AN8855_PHY is not set
++CONFIG_AIR_AN8855_PHY=y
+ # CONFIG_AIR_EN8811H_PHY is not set
+ # CONFIG_AIR_EN8811H_PHY_DEBUGFS is not set
+ # CONFIG_AN8855_GSW is not set
+@@ -250,7 +250,7 @@ CONFIG_LZO_COMPRESS=y
+ CONFIG_LZO_DECOMPRESS=y
+ CONFIG_MAGIC_SYSRQ=y
+ CONFIG_MAXLINEAR_GPHY=y
+-# CONFIG_MDIO_AN8855 is not set
++CONFIG_MDIO_AN8855=y
+ CONFIG_MDIO_BUS=y
+ CONFIG_MDIO_DEVICE=y
+ CONFIG_MDIO_DEVRES=y
+@@ -260,7 +260,7 @@ CONFIG_MEDIATEK_GE_SOC_PHY=y
+ CONFIG_MEDIATEK_NETSYS_V3=y
+ CONFIG_MEDIATEK_WATCHDOG=y
+ CONFIG_MESSAGE_LOGLEVEL_DEFAULT=7
+-# CONFIG_MFD_AIROHA_AN8855 is not set
++CONFIG_MFD_AIROHA_AN8855=y
+ CONFIG_MFD_CORE=y
+ CONFIG_MFD_SYSCON=y
+ CONFIG_MIGRATION=y
+@@ -318,7 +318,7 @@ CONFIG_NETFILTER_INGRESS=y
+ # CONFIG_NETKIT is not set
+ CONFIG_NET_DEVLINK=y
+ CONFIG_NET_DSA=y
+-# CONFIG_NET_DSA_AN8855 is not set
++CONFIG_NET_DSA_AN8855=y
+ CONFIG_NET_DSA_MT7530=y
+ CONFIG_NET_DSA_MT7530_MDIO=y
+ CONFIG_NET_DSA_MT7530_MMIO=y
+@@ -345,7 +345,7 @@ CONFIG_NO_HZ_COMMON=y
+ CONFIG_NO_HZ_IDLE=y
+ CONFIG_NR_CPUS=4
+ CONFIG_NVMEM=y
+-# CONFIG_NVMEM_AN8855_EFUSE is not set
++CONFIG_NVMEM_AN8855_EFUSE=y
+ CONFIG_NVMEM_BLOCK=y
+ CONFIG_NVMEM_LAYOUTS=y
+ CONFIG_NVMEM_LAYOUT_ADTRAN=y
+diff --git a/target/linux/mediatek/image/filogic.mk b/target/linux/mediatek/image/filogic.mk
+index 75195270f22..1a43dae4f5d 100644
+--- a/target/linux/mediatek/image/filogic.mk
++++ b/target/linux/mediatek/image/filogic.mk
+@@ -825,6 +825,14 @@ define Device/h3c_magic-nx30-pro
+ endef
+ TARGET_DEVICES += h3c_magic-nx30-pro
+ 
++
++define Build/tenda-mkdualimageheader
++	printf '%b' "\x47\x6f\x64\x31\x00\x00\x00\x00" >"$@.new"
++	gzip -c "$@" | tail -c8 >>"$@.new"
++	cat "$@" >>"$@.new"
++	mv "$@.new" "$@"
++endef
++
+ define Device/hiveton-h5000m
+   DEVICE_VENDOR := Hiveton
+   DEVICE_MODEL := H5000M
+@@ -1762,3 +1770,26 @@ define Device/zyxel_nwa50ax-pro
+   IMAGE/sysupgrade.bin := sysupgrade-tar | append-metadata
+ endef
+ TARGET_DEVICES += zyxel_nwa50ax-pro
++
++define Device/tenda_be12-pro
++  DEVICE_VENDOR := Tenda
++  DEVICE_MODEL := BE12 Pro
++  DEVICE_DTS := mt7987a-tenda-be12-pro
++  DEVICE_DTS_DIR := ../dts
++  DEVICE_PACKAGES := kmod-mt798x-2p5g-phy mt798x-2p5g-phy-firmware-internal \
++	kmod-phy-airoha-en8811h airoha-en8811h-firmware \
++	kmod-mediatek_hnat kmod-mtk_wed kmod-warp \
++	kmod-mt_wifi7 kmod-mt7992 kmod-mt799a kmod-mt_hwifi \
++	mtwifi-cfg luci-app-mtwifi-cfg luci-app-turboacc-mtk luci-app-eqos-mtk \
++	kmod-gpio-button-hotplug kmod-leds-gpio kmod-crypto-hw-safexcel kmod-mtd-rw
++  UBINIZE_OPTS := -E 5
++  BLOCKSIZE := 128k
++  PAGESIZE := 2048
++  KERNEL_LOADADDR := 0x40000000
++  KERNEL_INITRAMFS := kernel-bin | lzma | \
++	fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
++  IMAGE/sysupgrade.bin := append-kernel | tenda-mkdualimageheader | sysupgrade-tar kernel=$$$$@ | append-metadata
++  SUPPORTED_DEVICES += tenda,be12-pro
++endef
++TARGET_DEVICES += tenda_be12-pro
++
+diff --git a/target/linux/mediatek/patches-6.6/9995-hack.patch b/target/linux/mediatek/patches-6.6/9995-hack.patch
+index 9ebff2a5704..222a2ceb0f8 100644
+--- a/target/linux/mediatek/patches-6.6/9995-hack.patch
++++ b/target/linux/mediatek/patches-6.6/9995-hack.patch
+@@ -1,15 +1,3 @@
+---- a/drivers/net/phy/Makefile
+-+++ b/drivers/net/phy/Makefile
+-@@ -52,7 +52,8 @@ obj-$(CONFIG_ADIN1100_PHY)	+= adin1100.o
+- obj-$(CONFIG_AIROHA_AN8801_PHY)	+= an8801.o
+- obj-$(CONFIG_AIROHA_EN8801SC_PHY)   += en8801sc.o
+- obj-$(CONFIG_AIR_AN8855_PHY)		+= air_an8855.o
+--obj-$(CONFIG_AIR_EN8811H_PHY)   += air_en8811h.o
+-+air_en8811-y := air_en8811h_main.o air_en8811h_api.o
+-+obj-$(CONFIG_AIR_EN8811H_PHY)   += air_en8811.o
+- obj-$(CONFIG_AMD_PHY)		+= amd.o
+- obj-$(CONFIG_AQUANTIA_PHY)	+= aquantia/
+- obj-$(CONFIG_AX88796B_PHY)	+= ax88796b.o
+ --- a/drivers/usb/serial/option.c
+ +++ b/drivers/usb/serial/option.c
+ @@ -2380,9 +2380,17 @@ static const struct usb_device_id option
 --- a/package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat
 +++ b/package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat
 @@ -5,7 +5,3 @@ BN1_profile_path=/etc/wireless/mediatek/mt7992.b1.dat
