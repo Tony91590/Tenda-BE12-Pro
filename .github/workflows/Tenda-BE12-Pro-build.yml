@@ -25,7 +25,6 @@ env:
   CONFIG_FILE: Tenda-BE12-Pro/.config
   DIY_P1_SH: Tenda-BE12-Pro/diy-part1.sh
   DIY_P2_SH: Tenda-BE12-Pro/diy-part2.sh
-  FORCE_UNSAFE_CONFIGURE: '1'
   UPLOAD_FIRMWARE: 'true'
   UPLOAD_RELEASE: 'true'
   UPLOAD_PACKAGES: 'true'
@@ -82,12 +81,10 @@ jobs:
             ca-certificates file perl python3-setuptools python3-yaml \
             time xsltproc zstd
 
-          # Création de l'utilisateur builder
           if ! id builder >/dev/null 2>&1; then
             useradd -m -u 1000 -s /bin/bash builder
           fi
 
-          # Préparation des répertoires
           mkdir -p /workdir
 
           chown -R builder:builder /workdir
@@ -168,7 +165,7 @@ jobs:
           BUILDER
 
       # -----------------------------------------------
-      # Configuration et DIY P2
+      # Charger le .config officiel et DIY P2
       # (BUILDER)
       # -----------------------------------------------
 
@@ -179,21 +176,39 @@ jobs:
           runuser -u builder -- bash -s <<'BUILDER'
           set -e
 
-          if [ -f "$GITHUB_WORKSPACE/$CONFIG_FILE" ]; then
-            cp "$GITHUB_WORKSPACE/$CONFIG_FILE" /workdir/openwrt/.config
-          else
-            echo "Configuration absente : $CONFIG_FILE"
+          cd /workdir/openwrt
+
+          CONFIG_SOURCE="$GITHUB_WORKSPACE/$CONFIG_FILE"
+
+          if [ ! -s "$CONFIG_SOURCE" ]; then
+            echo "ERREUR : .config source absent ou vide"
             exit 1
           fi
 
+          echo "===== Chargement du .config Tenda ====="
+          cp "$CONFIG_SOURCE" .config
+
+          cp .config /tmp/tenda-config-original
+
+          echo "===== Paquets sélectionnés dans le .config ====="
+          grep -c '^CONFIG_PACKAGE_.*=y$' .config || true
+
           chmod +x "$GITHUB_WORKSPACE/$DIY_P2_SH"
 
-          cd /workdir/openwrt
+          echo "===== Exécution DIY P2 ====="
           "$GITHUB_WORKSPACE/$DIY_P2_SH"
+
+          echo "===== Vérification après DIY P2 ====="
+          if ! cmp -s .config /tmp/tenda-config-original; then
+            echo "ERREUR : DIY P2 a modifié .config"
+            exit 1
+          fi
+
+          echo "[OK] Le .config original est intact."
           BUILDER
 
       # -----------------------------------------------
-      # Préparer la configuration
+      # Préparer et contrôler le .config
       # (BUILDER)
       # -----------------------------------------------
 
@@ -206,7 +221,34 @@ jobs:
 
           cd /workdir/openwrt
 
+          echo "===== Sauvegarde du .config ====="
+          cp .config /tmp/tenda-config-before-defconfig
+
+          echo "===== Nombre de paquets avant defconfig ====="
+          grep -c '^CONFIG_PACKAGE_.*=y$' .config || true
+
+          echo "===== Exécution make defconfig ====="
           make defconfig
+
+          echo "===== Comparaison des paquets ====="
+
+          grep '^CONFIG_PACKAGE_.*=y$' \
+            /tmp/tenda-config-before-defconfig | sort \
+            > /tmp/packages-before.txt
+
+          grep '^CONFIG_PACKAGE_.*=y$' .config | sort \
+            > /tmp/packages-after.txt
+
+          comm -23 /tmp/packages-before.txt /tmp/packages-after.txt \
+            > /tmp/packages-missing.txt
+
+          if [ -s /tmp/packages-missing.txt ]; then
+            echo "ERREUR : paquets demandés mais non conservés :"
+            cat /tmp/packages-missing.txt
+            exit 1
+          fi
+
+          echo "[OK] Tous les paquets sélectionnés sont conservés."
 
           echo "===== Cibles configurées ====="
           grep '^CONFIG_TARGET.*DEVICE.*=y' .config || true
@@ -226,10 +268,13 @@ jobs:
 
           cd /workdir/openwrt
 
-          make download -j"$(nproc)"
+          echo "===== Téléchargement des sources ====="
+          make download -j"$(nproc)" V=s
 
+          echo "===== Vérification des téléchargements ====="
           find dl -size -1024c -exec ls -l {} \;
           find dl -size -1024c -exec rm -f {} \;
+
           BUILDER
 
       # -----------------------------------------------
