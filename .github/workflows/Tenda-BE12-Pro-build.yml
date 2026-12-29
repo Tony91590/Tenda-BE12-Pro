@@ -22,7 +22,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  REPO_URL: https://github.com/padavanonly/immortalwrt
+  REPO_URL: https://github.com/Tony91590/immortalwrt
   REPO_BRANCH: Alorsla
   REPO_COMMIT: 
 
