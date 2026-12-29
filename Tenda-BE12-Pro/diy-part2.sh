@@ -71,6 +71,9 @@ echo "[OK] mtwifi_defs.lua.orig removed."
 rm -f feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css.orig
 echo "[OK] cascade.css.orig removed."
 
+rm -f package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat.orig
+echo "[OK] mt7992.1.dat.orig removed."
+
 #rm -rf package/mtk/applications/luci-app-turboacc-mtk
 
 #git clone https://github.com/kalicyh/ImmortalWrt-tenda_be12-pro.git tmp_imm &&
