@@ -22,9 +22,9 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  REPO_URL: https://github.com/kalicyh/ImmortalWrt-tenda_be12-pro
-  REPO_BRANCH: tenda-be12-pro
-  REPO_COMMIT: ''
+  REPO_URL: https://github.com/padavanonly/immortalwrt-mt798x-mtwifi
+  REPO_BRANCH: mt798x-mt799x-6.6-mtwifi
+  REPO_COMMIT: '30fbc1d6deba23c0e850185021e9ee42214925eb'
   FEEDS_CONF: feeds.conf.default
   CONFIG_FILE: Tenda-BE12-Pro/.config
   DIY_P1_SH: Tenda-BE12-Pro/diy-part1.sh
