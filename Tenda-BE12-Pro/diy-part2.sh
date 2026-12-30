@@ -51,20 +51,36 @@ fi
 echo "[INFO] Removing patch backup files..."
 
 rm -f \
+package/emortal/default-settings/files/99-default-settings.orig \
 package/kernel/linux/modules/netdevices.mk.orig \
+package/mtk/applications/luci-app-eqos-mtk/root/etc/init.d/eqos.orig \
+package/mtk/applications/luci-app-mtk/luasrc/controller/mtkwifi.lua.orig \
+package/mtk/applications/luci-app-mtk/luasrc/view/admin_mtk/mtk_wifi_apcli.htm.orig \
+package/mtk/applications/luci-app-mtk/root/usr/lib/lua/mtkwifi.lua.orig \
+package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js.orig \
+package/mtk/applications/mtwifi-cfg/files/l1util/l1dat_parser.lua.orig \
+package/mtk/applications/mtwifi-cfg/files/l1util/l1util.orig \
+package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg.orig \
+package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua.orig \
+package/mtk/applications/mtwifi-cfg/files/mtwifi.sh.orig \
+package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk.orig \
 package/mtk/drivers/mt_hwifi/Makefile.orig \
+package/mtk/drivers/mt_wifi7/Makefile.orig \
+package/mtk/drivers/mt_wifi7/files/wifi_testmode.init.orig \
+package/mtk/drivers/mt_wifi7/src/mt_wifi/common/ba_action.c.orig \
+package/mtk/drivers/wifi-profile/files/common/quick_setting.lua.orig \
+package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat.orig \
+target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c.orig \
+target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h.orig \
 target/linux/mediatek/filogic/base-files/etc/board.d/02_network.orig \
 target/linux/mediatek/filogic/config-6.6.orig \
 target/linux/mediatek/image/filogic.mk.orig \
 target/linux/mediatek/patches-6.6/9995-hack.patch.orig \
-package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat.orig \
 package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js.orig \
 package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc.orig \
 package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc.orig \
-target/linux/mediatek/patches-6.6/999991-mtk_eth_soc-reset-sent-ppd-per-rx-desc.patch.orig \
 package/base-files/files/bin/config_generate.orig \
 package/base-files/files/etc/shadow.orig \
-package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua.orig \
 feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css.orig
 
 echo "Suppression des fichiers .orig terminée."
