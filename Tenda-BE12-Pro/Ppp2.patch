@@ -1,0 +1,588 @@
+--- a/package/emortal/default-settings/files/99-default-settings
++++ b/package/emortal/default-settings/files/99-default-settings
+@@ -12,6 +12,13 @@ if ! uci -q get system.@imm_init[0].lang > "/dev/null"; then
+ 	EOF
+ fi
+ 
++if ! uci -q get system.@system[0].zram_size_mb > "/dev/null"; then
++	uci -q batch <<-EOF
++		set system.@system[0].zram_size_mb="128"
++		commit system
++	EOF
++fi
++
+ sed -i "/log-facility/d" "/etc/dnsmasq.conf"
+ echo "log-facility=/dev/null" >> "/etc/dnsmasq.conf"
+ 
+--- a/package/mtk/applications/luci-app-eqos-mtk/root/etc/init.d/eqos
++++ b/package/mtk/applications/luci-app-eqos-mtk/root/etc/init.d/eqos
+@@ -8,7 +8,7 @@ parse_device() {
+ 	local cfg="$1"
+ 
+ 	local enabled
+-	config_get_bool enabled "$cfg" "enabled" "1"
++	config_get_bool enabled "$cfg" "enabled" "0"
+ 	[ "$enabled" -eq "1" ] || return 1
+ 	
+ 
+diff --git a/package/mtk/applications/luci-app-mtk/luasrc/controller/mtkwifi.lua b/package/mtk/applications/luci-app-mtk/luasrc/controller/mtkwifi.lua
+index 87119a900e8..630c0d6a6a4 100644
+--- a/package/mtk/applications/luci-app-mtk/luasrc/controller/mtkwifi.lua
++++ b/package/mtk/applications/luci-app-mtk/luasrc/controller/mtkwifi.lua
+@@ -1277,6 +1277,13 @@ function apcli_connect(dev, vif)
+     os.execute("iwpriv "..vifname.." set Channel="..cfgs.Channel)
+     os.execute("iwpriv "..vifname.." set ApCliAuthMode="..cfgs.ApCliAuthMode)
+     os.execute("iwpriv "..vifname.." set ApCliEncrypType="..cfgs.ApCliEncrypType)
++    if cfgs.ApCliAuthMode == "WPA2PSK"
++        or cfgs.ApCliAuthMode == "WPA3PSK"
++        or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" then
++        os.execute("iwpriv "..vifname.." set ApCliPMFMFPC="..(cfgs.ApCliPMFMFPC or "0"))
++        os.execute("iwpriv "..vifname.." set ApCliPMFMFPR="..(cfgs.ApCliPMFMFPR or "0"))
++        os.execute("iwpriv "..vifname.." set ApCliPMFSHA256="..(cfgs.ApCliPMFSHA256 or "0"))
++    end
+     if cfgs.ApCliEncrypType == "WEP" then
+         os.execute("iwpriv "..vifname.." set ApCliDefaultKeyID="..cfgs.ApCliDefaultKeyID)
+         if (cfgs.ApCliDefaultKeyID == "1") then
+@@ -1290,7 +1297,9 @@ function apcli_connect(dev, vif)
+         end
+     elseif cfgs.ApCliAuthMode == "WPAPSK"
+         or cfgs.ApCliAuthMode == "WPA2PSK"
+-        or cfgs.ApCliAuthMode == "WPAPSKWPA2PSK" then
++        or cfgs.ApCliAuthMode == "WPA3PSK"
++        or cfgs.ApCliAuthMode == "WPAPSKWPA2PSK"
++        or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" then
+         os.execute("iwpriv "..vifname.." set ApCliWPAPSK=\""..mtkwifi.__handleSpecialChars(cfgs.ApCliWPAPSK).."\"")
+     end
+     os.execute("iwpriv "..vifname.." set ApCliSsid=\""..mtkwifi.__handleSpecialChars(cfgs.ApCliSsid).."\"")
+@@ -1418,4 +1427,3 @@ function reset_to_defaults(devname)
+     mtkwifi.__run_in_child_env(exec_reset_to_defaults_cmd, devname)
+     luci.http.redirect(luci.dispatcher.build_url("admin", "network", "wifi", "loading",mtkwifi.get_referer_url()))
+ end
+-
+diff --git a/package/mtk/applications/luci-app-mtk/luasrc/view/admin_mtk/mtk_wifi_apcli.htm b/package/mtk/applications/luci-app-mtk/luasrc/view/admin_mtk/mtk_wifi_apcli.htm
+index 2a013fc1108..966ecf61638 100644
+--- a/package/mtk/applications/luci-app-mtk/luasrc/view/admin_mtk/mtk_wifi_apcli.htm
++++ b/package/mtk/applications/luci-app-mtk/luasrc/view/admin_mtk/mtk_wifi_apcli.htm
+@@ -136,6 +136,7 @@ <h3><%:ApCli Connection Configurations%></h3>
+                             <td>
+                                 <select cfg="ApCliAuthMode" id="__authModeSel" onchange="ApCliAuthMode_onchange(this.options[this.options.selectedIndex].value, false, true)">
+                                     <% for _,v in ipairs(dev.ApCliAuthModeList) do %>
++                                        <% if not (dev.band == "6G" and v == "WPA2PSKWPA3PSK") then %>
+                                         <% if ((cfgs.ApCliAuthMode == "OPEN" and cfgs.ApCliEncrypType== "NONE" and cfgs.ApCliOWETranIe ~= "1") or
+                                                (cfgs.ApCliAuthMode == "OWE" and cfgs.ApCliEncrypType== "AES" and cfgs.ApCliOWETranIe == "1")) then
+                                             if(v == "Disable") then %>
+@@ -150,19 +151,20 @@ <h3><%:ApCli Connection Configurations%></h3>
+                                         <% else %>
+                                             <option value="<%=v%>" <% if cfgs.ApCliAuthMode==v then %> selected="selected" <% end %>><%=v%></option>
+                                         <% end %>
++                                        <% end %>
+                                     <% end %>
+                                 </select>
+                             </td>
+                         </tr>
+                     </tbody>
+-                    <tbody id="apcli_wpa" <% if cfgs.ApCliAuthMode ~= "WPAPSK" and cfgs.ApCliAuthMode ~= "WPA2PSK" and cfgs.ApCliAuthMode ~= "WPA3PSK" and (not (cfgs.ApCliAuthMode == "OWE" and cfgs.ApCliEncrypType== "AES" and cfgs.ApCliOWETranIe ~= "1")) then %> style="display:none;"<% end %>>
++                    <tbody id="apcli_wpa" <% if cfgs.ApCliAuthMode ~= "WPAPSK" and cfgs.ApCliAuthMode ~= "WPA2PSK" and cfgs.ApCliAuthMode ~= "WPA3PSK" and cfgs.ApCliAuthMode ~= "WPA2PSKWPA3PSK" and (not (cfgs.ApCliAuthMode == "OWE" and cfgs.ApCliEncrypType== "AES" and cfgs.ApCliOWETranIe ~= "1")) then %> style="display:none;"<% end %>>
+                         <tr>
+                             <td><%:Root AP Encryption%></td>
+                             <td>
+                                 <select id="__wpaApCliEncrypType" >
+                                     <% for _, v in ipairs(dev.EncryptionTypeList) do %>
+                                         <% if v ~= "GCMP256" then %>
+-                                            <% if cfgs.ApCliAuthMode == "WPA3PSK" or cfgs.ApCliAuthMode == "OWE" then %>
++                                            <% if cfgs.ApCliAuthMode == "WPA3PSK" or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" or cfgs.ApCliAuthMode == "OWE" then %>
+                                                 <% if v == "AES" then %>
+                                                     <option value="<%=v%>" selected="selected" ><%=v%></option>
+                                                 <% else %>
+@@ -183,7 +185,7 @@ <h3><%:ApCli Connection Configurations%></h3>
+                             </td>
+                         </tr>
+                     </tbody>
+-                    <tbody id="apcli_pmf" <% if cfgs.ApCliAuthMode ~= "WPA2PSK" and cfgs.ApCliAuthMode ~= "WPA3PSK" then %> style="display:none;" <% end %>>
++                    <tbody id="apcli_pmf" <% if cfgs.ApCliAuthMode ~= "WPA2PSK" and cfgs.ApCliAuthMode ~= "WPA3PSK" and cfgs.ApCliAuthMode ~= "WPA2PSKWPA3PSK" then %> style="display:none;" <% end %>>
+                         <tr>
+                             <td><%:ApCli MFPC%></td>
+                             <td>
+@@ -191,7 +193,7 @@ <h3><%:ApCli Connection Configurations%></h3>
+                                 <% if cfgs.ApCliPMFMFPC == "1" then %>
+                                     checked="checked"
+                                 <% end %>
+-                                <% if cfgs.ApCliAuthMode == "WPA3PSK" then %>
++                                <% if cfgs.ApCliAuthMode == "WPA3PSK" or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" then %>
+                                     disabled="disabled"
+                                 <% end %>
+                                 type="checkbox">
+@@ -204,20 +206,20 @@ <h3><%:ApCli Connection Configurations%></h3>
+                                 <% if cfgs.ApCliPMFMFPR == "1" then %>
+                                     checked="checked"
+                                 <% end %>
+-                                <% if cfgs.ApCliAuthMode == "WPA3PSK" then %>
++                                <% if cfgs.ApCliAuthMode == "WPA3PSK" or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" then %>
+                                     disabled="disabled"
+                                 <% end %>
+                                 type="checkbox">
+                             </td>
+                         </tr>
+-                        <tr id="apcli_pmf_sha256_row" <% if cfgs.ApCliAuthMode == "WPA3PSK" then %> style="display:none" <% end %> >
++                        <tr id="apcli_pmf_sha256_row" <% if cfgs.ApCliAuthMode == "WPA3PSK" or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" then %> style="display:none" <% end %> >
+                             <td><%:ApCli MFPSHA256%></td>
+                             <td>
+                                 <input id="__apcli_pmfsha256"
+                                 <% if cfgs.ApCliPMFSHA256 == "1" then %>
+                                     checked="checked"
+                                 <% end %>
+-                                <% if cfgs.ApCliAuthMode == "WPA3PSK" then %>
++                                <% if cfgs.ApCliAuthMode == "WPA3PSK" or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" then %>
+                                     disabled="disabled"
+                                 <% end %>
+                                 type="checkbox">
+@@ -568,6 +570,29 @@ <h3><%:ApCli Connection Configurations%></h3>
+                     }
+                 }
+             break;
++            case "WPA2PSKWPA3PSK":
++                apcli_wep_tbody.style.display="none";
++                apcli_wpa_tbody.style.display="";
++                apcli_wpa_key_row.style.display="";
++                apcli_pmf_tbody.style.display="";
++                apcli_pmf_256sha_row.style.display="none";
++                apcli_pmf_pc_cbox.disabled = true;
++                apcli_pmf_pc_cbox.checked = true;
++                apcli_pmf_pr_cbox.disabled = true;
++                apcli_pmf_pr_cbox.checked = false;
++                apcli_pmf_256sha_cbox.disabled = true;
++                apcli_pmf_256sha_cbox.checked = false;
++                for (var idx=0; idx < wpa_enc_type_sel.length; idx++) {
++                    if(wpa_enc_type_sel.options[idx].value == "AES"){
++                        wpa_enc_type_sel.options[idx].disabled = false;
++                        wpa_enc_type_sel.options[idx].selected = true;
++                    }
++                    else{
++                        wpa_enc_type_sel.options[idx].disabled = true;
++                        wpa_enc_type_sel.options[idx].selected = false;
++                    }
++                }
++            break;
+             case "Enhanced Open":
+                 apcli_wep_tbody.style.display="none";
+                 apcli_wpa_tbody.style.display="";
+@@ -655,10 +680,8 @@ <h3><%:ApCli Connection Configurations%></h3>
+                 ApCliAuthMode_onchange("WPA3PSK", false, false);
+             break;
+             case "WPA2PSKWPA3PSK":
+-                auth_mode_sel.value="WPA3PSK";
+-                ApCliAuthMode_onchange("WPA3PSK", false, false);
+-                apcli_pmf_pr_cbox.checked = false;
+-                apcli_pmf_256sha_cbox.checked = false;
++                auth_mode_sel.value="WPA2PSKWPA3PSK";
++                ApCliAuthMode_onchange("WPA2PSKWPA3PSK", false, false);
+             break;
+             case "OWE":
+                 auth_mode_sel.value="Enhanced Open";
+@@ -1059,6 +1082,19 @@ <h3><%:ApCli Connection Configurations%></h3>
+                     return false;
+                 }
+             break;
++            case "WPA2PSKWPA3PSK":
++                if(check_WpaKey()){
++                    datAuthMode.value = "WPA2PSKWPA3PSK";
++                    datEncType.value = "AES";
++                    datPmfPc.value ="1";
++                    datPmfPr.value = "0";
++                    datPmfSha256.value = "0";
++                    datOweTranIe.value = "0";
++                }
++                else{
++                    return false;
++                }
++            break;
+             case "Enhanced Open":
+                 datAuthMode.value = "OWE";
+                 datEncType.value = "AES";
+diff --git a/package/mtk/applications/luci-app-mtk/root/usr/lib/lua/mtkwifi.lua b/package/mtk/applications/luci-app-mtk/root/usr/lib/lua/mtkwifi.lua
+index 431b75b60d5..cb1be400dc5 100644
+--- a/package/mtk/applications/luci-app-mtk/root/usr/lib/lua/mtkwifi.lua
++++ b/package/mtk/applications/luci-app-mtk/root/usr/lib/lua/mtkwifi.lua
+@@ -938,7 +938,7 @@ local ApCliAuthModeList = {
+     "WPA2PSK",
+     "WPA3PSK",
+     -- "WPAPSKWPA2PSK",
+-    -- "WPA2PSKWPA3PSK",
++    "WPA2PSKWPA3PSK",
+     -- "WPA",
+     -- "WPA2",
+     -- "WPAWPA2",
+diff --git a/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js b/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js
+index 20d2f9078a8..0d7369713c3 100644
+--- a/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js
++++ b/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js
+@@ -1351,7 +1351,6 @@ return view.extend({
+ 					o.depends('mode', 'sta');
+ 
+ 					o = ss.taboption('advanced', form.Flag, 'ieee80211k', _('802.11k'), _('Enables The 802.11k standard provides information to discover the best available access point'));
+-					o.default = o.enabled;
+ 					o.depends('mode', 'ap');
+ 
+ 					o = ss.taboption('advanced', form.Flag, 'bss_transition', _('BSS Transition'), _('802.11v: Basic Service Set (BSS) transition management.'));
+@@ -1360,7 +1359,7 @@ return view.extend({
+ 
+ 					o = ss.taboption('advanced', form.Value, 'wpa_group_rekey', _('Time interval for rekeying GTK'), _('sec'));
+ 					o.optional    = true;
+-					o.placeholder = 3600;
++					o.placeholder = 86400;
+ 					o.datatype    = 'uinteger';
+ 					o.depends('mode', 'ap');
+ 
+@@ -1388,7 +1387,7 @@ return view.extend({
+ 
+ 					o = ss.taboption('advanced', form.Value, 'dtim_period', _('DTIM Interval'), _('Delivery Traffic Indication Message Interval'));
+ 					o.optional = true;
+-					o.placeholder = 1;
++					o.placeholder = 3;
+ 					o.datatype = 'range(1,255)';
+ 					o.depends('mode', 'ap');
+ 
+@@ -1418,7 +1417,7 @@ return view.extend({
+ 
+ 					o = ss.taboption('advanced', form.Flag, 'uapsd', _('U-APSD'));
+ 					o.depends('mode', 'ap');
+-					o.default = o.enabled;
++					o.default = o.disabled;
+ 				}
+ 
+ 				encr = o = ss.taboption('encryption', form.ListValue, 'encryption', _('Encryption'));
+@@ -1621,6 +1620,7 @@ return view.extend({
+ 					crypto_modes.push(['sae', 'WPA3-SAE', 31]);
+ 					crypto_modes.push(['owe', 'OWE', 1]);
+ 					if (band != '6g') {
++						crypto_modes.push(['sae-mixed', 'WPA2-PSK/WPA3-SAE Mixed Mode', 30]);
+ 						crypto_modes.push(['psk2', 'WPA2-PSK', 35]);
+ 						crypto_modes.push(['psk', 'WPA-PSK', 12]);
+ 						if (ifmode == 'ap') {
+diff --git a/package/mtk/applications/mtwifi-cfg/files/l1util/l1dat_parser.lua b/package/mtk/applications/mtwifi-cfg/files/l1util/l1dat_parser.lua
+index 99e9cbc52c2..9a10b8b6fd1 100644
+--- a/package/mtk/applications/mtwifi-cfg/files/l1util/l1dat_parser.lua
++++ b/package/mtk/applications/mtwifi-cfg/files/l1util/l1dat_parser.lua
+@@ -201,7 +201,6 @@ function l1dat_parser.load_l1_profile(path)
+     local ridx = l1dat_parser.IF_RINDEX
+     local dridx = l1dat_parser.DEV_RINDEX
+     local band_num = l1dat_parser.MAX_NUM_DBDC_BAND
+-    local k, v, dev, i , j, last
+     local devname
+     devs[ridx] = {}
+     devs[dridx] = {}
+diff --git a/package/mtk/applications/mtwifi-cfg/files/l1util/l1util b/package/mtk/applications/mtwifi-cfg/files/l1util/l1util
+index cc277a91200..abe08d4fbc1 100755
+--- a/package/mtk/applications/mtwifi-cfg/files/l1util/l1util
++++ b/package/mtk/applications/mtwifi-cfg/files/l1util/l1util
+@@ -97,7 +97,7 @@ local action = {
+         local band_num = l1parser.MAX_NUM_DBDC_BAND
+         local dbdc_if
+         local count = 0
+-        for k, v in pairs(l1dat) do
++        for _, v in pairs(l1dat) do
+             -- check if last dbdc exists
+             dbdc_if = l1parser.token_get(v.main_ifname, band_num, nil)
+             if dbdc_if then
+diff --git a/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg b/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg
+index 61558953d02..783e6761a0d 100755
+--- a/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg
++++ b/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg
+@@ -182,7 +182,7 @@ function vif_count(cfg)
+     local ap_num = 0
+     local apcli_num = 0
+ 
+-    for k,v in pairs(cfg.interfaces) do
++    for _,v in pairs(cfg.interfaces) do
+         vif_num = vif_num + 1
+         if v.config.mode == "ap" then
+             ap_num = ap_num + 1
+@@ -493,6 +493,10 @@ function mtwifi_cfg_setup(argv)
+                 dats.ApCliPMFMFPC = 1
+                 dats.ApCliPMFMFPR = 1
+                 dats.ApCliPMFSHA256 = 0
++            elseif dats.ApCliAuthMode == "WPA2PSKWPA3PSK" then
++                dats.ApCliPMFMFPC = 1
++                dats.ApCliPMFMFPR = 0
++                dats.ApCliPMFSHA256 = 0
+             end
+             break
+         end
+@@ -595,7 +599,7 @@ function mtwifi_cfg_setup(argv)
+         if v.config.mode == "ap" then
+             set_idx_dat(dats, apidx, "SSID", v.config.ssid)
+             set_idx_dat(dats, apidx, "WPAPSK", v.config.key or "")
+-            set_dat(dats, apidx, "NoForwarding", 0)
++            set_dat(dats, apidx, "NoForwarding", v.config.isolate or 0)
+             set_dat(dats, apidx, "HideSSID", v.config.hidden)
+             set_dat(dats, apidx, "MldGroup", v.config.mlo)
+             if not v.config.mlo then
+@@ -621,14 +625,14 @@ function mtwifi_cfg_setup(argv)
+             set_dat(dats, apidx, "WNMEnable", v.config.bss_transition)
+ 
+             if is_be_mode(cfg) then
+-                set_dat(dats, apidx, "PpMuMimoDlEnable", not v.config.mumimo_dl and 0 or 1)
+-                set_dat(dats, apidx, "PpMuMimoUlEnable", not v.config.mumimo_ul and 0 or 1)
++                set_dat(dats, apidx, "PpMuMimoDlEnable", v.config.mumimo_dl)
++                set_dat(dats, apidx, "PpMuMimoUlEnable", v.config.mumimo_ul)
+                 set_dat(dats, apidx, "PpOfdmaDlEnable", v.config.ofdma_dl)
+                 set_dat(dats, apidx, "PpOfdmaUlEnable", v.config.ofdma_ul)
+                 set_dat(dats, apidx, "HT_BAWinSize", 1024)
+             elseif is_ax_mode(cfg) then
+-                set_dat(dats, apidx, "MuMimoDlEnable", not v.config.mumimo_dl and 0 or 1)
+-                set_dat(dats, apidx, "MuMimoUlEnable", not v.config.mumimo_ul and 0 or 1)
++                set_dat(dats, apidx, "MuMimoDlEnable", v.config.mumimo_dl)
++                set_dat(dats, apidx, "MuMimoUlEnable", v.config.mumimo_ul)
+                 set_dat(dats, apidx, "MuOfdmaDlEnable", v.config.ofdma_dl)
+                 set_dat(dats, apidx, "MuOfdmaUlEnable", v.config.ofdma_ul)
+                 set_dat(dats, apidx, "HT_BAWinSize", 256)
+diff --git a/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua b/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua
+index 42cc5c41e4c..560d834b3ea 100644
+--- a/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua
++++ b/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua
+@@ -26,7 +26,7 @@ mtwifi_defs.vif_cfgs = {
+     ["PMFMFPC"] = "0",
+     ["PMFMFPR"] = "0",
+     ["PMFSHA256"] = "0",
+-    ["RekeyInterval"] = "3600",
++    ["RekeyInterval"] = "86400",
+     ["DefaultKeyID"] = "1",
+     ["IEEE8021X"] = "0",
+     ["Key1Type"] = "0",
+@@ -43,7 +43,7 @@ mtwifi_defs.vif_cfgs = {
+     ["HideSSID"] = "0",
+     ["WirelessMode"] = "",
+     ["NoForwarding"] = "0",
+-    ["APSDCapable"] = "1",
++    ["APSDCapable"] = "0",
+     ["WmmCapable"] = "1",
+     ["FragThreshold"] = "2346",
+     ["RTSThreshold"] = "2347",
+@@ -56,7 +56,7 @@ mtwifi_defs.vif_cfgs = {
+     ["HT_PROTECT"] = "1",
+     ["HT_STBC"] = "1",
+     ["IgmpSnEnable"] = "0",
+-    ["RRMEnable"] = "1",
++    ["RRMEnable"] = "0",
+     ["WNMEnable"] = "0",
+     ["VHT_BW_SIGNAL"] = "0",
+     ["VHT_LDPC"] = "1",
+@@ -74,7 +74,7 @@ mtwifi_defs.vif_cfgs = {
+     ["WdsEnable"] = "0",
+     ["WscConfMode"] = "0",
+     ["TxRate"] = "0",
+-    ["DtimPeriod"] = "1",
++    ["DtimPeriod"] = "3",
+ }
+ 
+ mtwifi_defs.vif_cfgs_idx = {
+@@ -172,7 +172,7 @@ mtwifi_defs.countryRegions = {
+     ["EE"] = { 1, 1 },
+     ["ES"] = { 1, 1 },
+     ["FI"] = { 1, 1 },
+-    ["FR"] = { 1, 2 },
++    ["FR"] = { 1, 1 },
+     ["GE"] = { 1, 2 },
+     ["GB"] = { 1, 1 },
+     ["GR"] = { 1, 1 },
+diff --git a/package/mtk/applications/mtwifi-cfg/files/mtwifi.sh b/package/mtk/applications/mtwifi-cfg/files/mtwifi.sh
+index d64c2da2ca3..67035fdaf04 100755
+--- a/package/mtk/applications/mtwifi-cfg/files/mtwifi.sh
++++ b/package/mtk/applications/mtwifi-cfg/files/mtwifi.sh
+@@ -24,8 +24,8 @@ detect_mtwifi() {
+ 				fi
+ 
+ 				if [ "$band" = "2g" ]; then
+-					htmode="EHT40"
+-					htbsscoex="1"
++					htmode="EHT20"
++					htbsscoex="0"
+ 					ssid="ImmortalWrt-2.4G"
+ 					channel="auto"
+ 				elif [ "$band" = "5g" ]; then
+diff --git a/package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk b/package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk
+index 0aa0d37ccc3..b0a79a82c77 100644
+--- a/package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk
++++ b/package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk
+@@ -4,7 +4,7 @@ CONFIG_HWIFI=m
+ #HWIFI Features
+ CONFIG_HWIFI_HE_SUPPORT=n
+ CONFIG_HWIFI_SW_AMSDU=n
+-CONFIG_HWIFI_MEM_SHRINK=y
++CONFIG_HWIFI_MEM_SHRINK=n
+ 
+ #HWIFI DBG
+ CONFIG_HWIFI_DBG=n
+diff --git a/package/mtk/drivers/mt_wifi7/Makefile b/package/mtk/drivers/mt_wifi7/Makefile
+index 27b60754528..276f2c6c614 100644
+--- a/package/mtk/drivers/mt_wifi7/Makefile
++++ b/package/mtk/drivers/mt_wifi7/Makefile
+@@ -305,7 +305,7 @@ BACKPORT_VERSION:=$(lastword $(subst /, , $(shell find $(KERNEL_BUILD_DIR) -type
+ define KernelPackage/mt_wifi7
+   CATEGORY:=MTK Properties
+   TITLE:=MTK wifi7 AP driver
+-  DEPENDS:=blkid +MTK_WIFI7_CFG80211_SUPPORT:kmod-cfg80211 +kmod-mt_wifi_cmn
++  DEPENDS:=blkid +wireless-tools +MTK_WIFI7_CFG80211_SUPPORT:kmod-cfg80211 +kmod-mt_wifi_cmn
+ ifeq ($(CONFIG_MTK_CONNINFRA_APSOC),y)
+   DEPENDS+=+kmod-conninfra
+ endif
+@@ -469,6 +469,8 @@ endif
+ 	$(INSTALL_BIN) ./files/wifi_testmode.init $(1)/etc/init.d/wifi_testmode
+ 	$(INSTALL_BIN) ./files/wifi_fw_path.init $(1)/etc/init.d/wifi_fw_path
+ 	$(INSTALL_BIN) ./files/wifi_msp.init $(1)/etc/init.d/wifi_msp
++	$(INSTALL_DIR) $(1)/usr/sbin
++	$(INSTALL_BIN) ./files/mwctl $(1)/usr/sbin/mwctl
+ 	$(INSTALL_DIR) $(1)/sbin
+ 	$(INSTALL_BIN) ./files/wifi-testmode.sh $(1)/sbin/testmode.sh
+ 	$(INSTALL_BIN) ./files/wifi-launch_testmode.sh $(1)/sbin/launch_testmode.sh
+diff --git a/package/mtk/drivers/mt_wifi7/files/mwctl b/package/mtk/drivers/mt_wifi7/files/mwctl
+new file mode 100644
+index 00000000000..1fb89170597
+--- /dev/null
++++ b/package/mtk/drivers/mt_wifi7/files/mwctl
+@@ -0,0 +1,10 @@
++#!/bin/sh
++
++[ "$1" = "dev" ] && shift
++
++if [ ! -x /usr/sbin/iwpriv ]; then
++	echo "iwpriv not found; cannot run mwctl compatibility wrapper" >&2
++	exit 127
++fi
++
++exec /usr/sbin/iwpriv "$@"
+diff --git a/package/mtk/drivers/mt_wifi7/files/wifi_testmode.init b/package/mtk/drivers/mt_wifi7/files/wifi_testmode.init
+index 99573fd92b8..79f13682c48 100644
+--- a/package/mtk/drivers/mt_wifi7/files/wifi_testmode.init
++++ b/package/mtk/drivers/mt_wifi7/files/wifi_testmode.init
+@@ -16,6 +16,20 @@ find_emmc_factory_partition() {
+         done
+ }
+ 
++append_ate_start() {
++        local ifname="$1"
++
++        {
++                echo "if [ -x /usr/sbin/mwctl ]; then"
++                echo "        /usr/sbin/mwctl ${ifname} set ATE=ATESTART"
++                echo "elif [ -x /usr/sbin/iwpriv ]; then"
++                echo "        /usr/sbin/iwpriv ${ifname} set ATE=ATESTART"
++                echo "else"
++                echo "        echo 'mwctl/iwpriv not found; cannot start ATE' >&2"
++                echo "fi"
++        } >> ${tm_path}
++}
++
+ check_testmode() {
+ 
+ 	local factory_part=$(find_emmc_factory_partition)
+@@ -40,7 +54,7 @@ check_testmode() {
+                                 sed -i 's/TestModeEn=0/TestModeEn=1/g' $profile_path
+                                 touch ${tm_path} && chmod +x ${tm_path}
+                                 IF="$(grep -r INDEX${idx}_main_ifname /etc/wireless/l1profile.dat | cut -d "=" -f 2 | cut -d ";" -f 1)"
+-                                echo "mwctl ${IF} set ATE=ATESTART" >> ${tm_path}
++                                append_ate_start "${IF}"
+                         else
+                                 echo "card${idx} e2p_1af: Normal mode"
+                                 sed -i 's/TestModeEn=1/TestModeEn=0/g' $profile_path
+@@ -50,7 +64,7 @@ check_testmode() {
+                         if [ $((CardTestModeEn & 1)) -eq 1 ]; then
+                                 touch ${tm_path} && chmod +x ${tm_path}
+                                 IF="$(grep -r INDEX${idx}_main_ifname /etc/wireless/l1profile.dat | cut -d "=" -f 2 | cut -d ";" -f 1)"
+-                                echo "mwctl ${IF} set ATE=ATESTART" >> ${tm_path}
++                                append_ate_start "${IF}"
+                         fi
+                 fi
+         done
+diff --git a/package/mtk/drivers/mt_wifi7/src/mt_wifi/common/ba_action.c b/package/mtk/drivers/mt_wifi7/src/mt_wifi/common/ba_action.c
+index 08e109b29f3..1be068dd6f7 100644
+--- a/package/mtk/drivers/mt_wifi7/src/mt_wifi/common/ba_action.c
++++ b/package/mtk/drivers/mt_wifi7/src/mt_wifi/common/ba_action.c
+@@ -1956,14 +1956,40 @@ BOOLEAN ba_resrc_ori_add(
+ 	}
+ 
+ 	Idx = ba_info->OriWcidArray[TID];
+-	pBAEntry = &ba_ctl->BAOriEntry[Idx];
+ 	if (Idx == 0) {
+-		Status = FALSE;
+-		goto end;
++		/*
++		 * This can happen in two scenarios:
++		 * 1. Unsolicited AddBA Response from peer (e.g., Apple devices).
++		 * 2. Race condition where the local BA entry was cleaned up before receiving the response.
++		 * We try to recover by allocating a new entry on-the-fly.
++		 */
++		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_WARN,
++			"Recovering BA session: Wcid=%d, TID=%d. Allocating new entry.\n", wcid, TID);
++
++		pBAEntry = ba_alloc_ori_entry(pAd, &Idx);
++		if (!pBAEntry || Idx == 0) {
++			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
++				"Failed to alloc BA entry for recovery\n");
++			Status = FALSE;
++			goto end;
++		}
++		// Initialize the recovered entry as if the handshake just completed.
++		pBAEntry->TID = TID;
++		pBAEntry->pEntry = pEntry;
++		ba_info->OriWcidArray[TID] = Idx;
++		// The status will be Originator_USED, which we handle below.
++	} else {
++		pBAEntry = &ba_ctl->BAOriEntry[Idx];
+ 	}
+ 
+ 	/* make sure originator is waiting for response, in case unsolicited add ba response is recieved. */
+-	if (pBAEntry->ORI_BA_Status == Originator_WaitRes) {
++	/*
++	 * Accept BA setup if status is either:
++	 * - Originator_WaitRes: Normal case (we sent AddBA Req)
++	 * - Originator_USED: Recovered/unsolicited case (e.g., from Apple)
++	 */
++	if ((pBAEntry->ORI_BA_Status == Originator_WaitRes) ||
++	    (pBAEntry->ORI_BA_Status == Originator_USED)) {
+ 		pBAEntry->BAWinSize = ba_wsize;
+ 		pBAEntry->TimeOutValue = timeout;
+ 		pBAEntry->amsdu_cap = amsdu_en;
+diff --git a/package/mtk/drivers/wifi-profile/files/common/quick_setting.lua b/package/mtk/drivers/wifi-profile/files/common/quick_setting.lua
+index 4f39f0c778d..48081394d14 100755
+--- a/package/mtk/drivers/wifi-profile/files/common/quick_setting.lua
++++ b/package/mtk/drivers/wifi-profile/files/common/quick_setting.lua
+@@ -166,9 +166,13 @@ function __set_wifi_apcli_security(cfgs, diff, device, devname)
+             commands = string.format([[
+                 iwpriv %s set ApCliAuthMode=WPA2PSKWPA3PSK;
+                 iwpriv %s set ApCliEncrypType=%s;
++                iwpriv %s set ApCliPMFMFPC=1;
++                iwpriv %s set ApCliPMFMFPR=0;
++                iwpriv %s set ApCliPMFSHA256=0;
+                 iwpriv %s set ApCliRekeyMethod=TIME;
+                 iwpriv %s set ApCliWPAPSK="%s";]],
+-            vif.vifname, vif.vifname, vif.EncrypType, vif.vifname, vif.vifname, vif.WPAPSK)
++            vif.vifname, vif.vifname, vif.EncrypType, vif.vifname, vif.vifname, vif.vifname,
++            vif.vifname, vif.vifname, vif.WPAPSK)
+         elseif vif.AuthMode == "WPAPSK" then
+             commands = string.format([[
+                 iwpriv %s set ApCliAuthMode=WPAPSK;
+--- a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c
++++ b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c
+@@ -189,7 +189,7 @@ void set_gmac_ppe_fwd(int id, int enable)
+ #if defined(CONFIG_MEDIATEK_NETSYS_V2) || defined(CONFIG_MEDIATEK_NETSYS_V3)
+ 		if (CFG_PPE_NUM >= 3 && id == NR_GMAC3_PORT)
+ 			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE2);
+-		else if (CFG_PPE_NUM >= 2 && id == NR_GMAC2_PORT)
++		else if (CFG_PPE_NUM >= 2 && id == NR_GMAC3_PORT)
+ 			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE1);
+ 		else
+ 			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE);
+diff --git a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
+index 83751ad3dcb..1933c8fbebf 100644
+--- a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
++++ b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
+@@ -116,7 +116,7 @@ struct hnat_desc {
+ #define skb_hnat_ppe2(skb)						\
+ 	((skb_hnat_sport(skb) == NR_GMAC3_PORT) && (CFG_PPE_NUM >= 3))
+ #define skb_hnat_ppe1(skb)						\
+-	((skb_hnat_sport(skb) == NR_GMAC2_PORT) && (CFG_PPE_NUM >= 2))
++	((skb_hnat_sport(skb) == NR_GMAC3_PORT) && (CFG_PPE_NUM >= 2))
+ #define skb_hnat_ppe(skb)						\
+ 	(skb_hnat_ppe2(skb) ? 2 : (skb_hnat_ppe1(skb) ? 1 : 0))
+ #define headroom_iface(h) (h.iface)
