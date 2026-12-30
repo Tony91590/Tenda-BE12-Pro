@@ -1,280 +1,1286 @@
---- a/package/mtk/applications/mtwifi-cfg/Makefile
-+++ b/package/mtk/applications/mtwifi-cfg/Makefile
-@@ -7,7 +7,7 @@ include $(TOPDIR)/rules.mk
- PKG_NAME:=mtwifi-cfg
- PKG_LICENSE:=GPL-2.0+
- PKG_VERSION:=1
--PKG_RELEASE:=1
-+PKG_RELEASE:=2
+--- a/package/emortal/default-settings/files/99-default-settings
++++ b/package/emortal/default-settings/files/99-default-settings
+@@ -12,6 +12,13 @@ if ! uci -q get system.@imm_init[0].lang > "/dev/null"; then
+ 	EOF
+ fi
  
- include $(INCLUDE_DIR)/package.mk
++if ! uci -q get system.@system[0].zram_size_mb > "/dev/null"; then
++	uci -q batch <<-EOF
++		set system.@system[0].zram_size_mb="128"
++		commit system
++	EOF
++fi
++
+ sed -i "/log-facility/d" "/etc/dnsmasq.conf"
+ echo "log-facility=/dev/null" >> "/etc/dnsmasq.conf"
  
-@@ -16,7 +16,7 @@ define Package/mtwifi-cfg
-   CATEGORY:=MTK Properties
-   SUBMENU:=Applications
-   TITLE:=mtwifi configure scripts for mt798x
--  DEPENDS:=+iwinfo +wifi-dats +wifi-scripts +lua-cjson +datconf-lua @!PACKAGE_luci-app-mtk @!PACKAGE_wifi-profile
-+  DEPENDS:=+iwinfo +wifi-dats +wifi-scripts +lua-cjson +luci-lib-nixio +datconf-lua @!PACKAGE_luci-app-mtk @!PACKAGE_wifi-profile
- endef
+--- a/package/mtk/applications/luci-app-eqos-mtk/root/etc/init.d/eqos
++++ b/package/mtk/applications/luci-app-eqos-mtk/root/etc/init.d/eqos
+@@ -8,7 +8,7 @@ parse_device() {
+ 	local cfg="$1"
  
- define Build/Compile
+ 	local enabled
+-	config_get_bool enabled "$cfg" "enabled" "1"
++	config_get_bool enabled "$cfg" "enabled" "0"
+ 	[ "$enabled" -eq "1" ] || return 1
+ 	
+ 
+diff --git a/package/mtk/applications/luci-app-mtk/luasrc/controller/mtkwifi.lua b/package/mtk/applications/luci-app-mtk/luasrc/controller/mtkwifi.lua
+index 87119a900e8..630c0d6a6a4 100644
+--- a/package/mtk/applications/luci-app-mtk/luasrc/controller/mtkwifi.lua
++++ b/package/mtk/applications/luci-app-mtk/luasrc/controller/mtkwifi.lua
+@@ -1277,6 +1277,13 @@ function apcli_connect(dev, vif)
+     os.execute("iwpriv "..vifname.." set Channel="..cfgs.Channel)
+     os.execute("iwpriv "..vifname.." set ApCliAuthMode="..cfgs.ApCliAuthMode)
+     os.execute("iwpriv "..vifname.." set ApCliEncrypType="..cfgs.ApCliEncrypType)
++    if cfgs.ApCliAuthMode == "WPA2PSK"
++        or cfgs.ApCliAuthMode == "WPA3PSK"
++        or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" then
++        os.execute("iwpriv "..vifname.." set ApCliPMFMFPC="..(cfgs.ApCliPMFMFPC or "0"))
++        os.execute("iwpriv "..vifname.." set ApCliPMFMFPR="..(cfgs.ApCliPMFMFPR or "0"))
++        os.execute("iwpriv "..vifname.." set ApCliPMFSHA256="..(cfgs.ApCliPMFSHA256 or "0"))
++    end
+     if cfgs.ApCliEncrypType == "WEP" then
+         os.execute("iwpriv "..vifname.." set ApCliDefaultKeyID="..cfgs.ApCliDefaultKeyID)
+         if (cfgs.ApCliDefaultKeyID == "1") then
+@@ -1290,7 +1297,9 @@ function apcli_connect(dev, vif)
+         end
+     elseif cfgs.ApCliAuthMode == "WPAPSK"
+         or cfgs.ApCliAuthMode == "WPA2PSK"
+-        or cfgs.ApCliAuthMode == "WPAPSKWPA2PSK" then
++        or cfgs.ApCliAuthMode == "WPA3PSK"
++        or cfgs.ApCliAuthMode == "WPAPSKWPA2PSK"
++        or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" then
+         os.execute("iwpriv "..vifname.." set ApCliWPAPSK=\""..mtkwifi.__handleSpecialChars(cfgs.ApCliWPAPSK).."\"")
+     end
+     os.execute("iwpriv "..vifname.." set ApCliSsid=\""..mtkwifi.__handleSpecialChars(cfgs.ApCliSsid).."\"")
+@@ -1418,4 +1427,3 @@ function reset_to_defaults(devname)
+     mtkwifi.__run_in_child_env(exec_reset_to_defaults_cmd, devname)
+     luci.http.redirect(luci.dispatcher.build_url("admin", "network", "wifi", "loading",mtkwifi.get_referer_url()))
+ end
+-
+diff --git a/package/mtk/applications/luci-app-mtk/luasrc/view/admin_mtk/mtk_wifi_apcli.htm b/package/mtk/applications/luci-app-mtk/luasrc/view/admin_mtk/mtk_wifi_apcli.htm
+index 2a013fc1108..966ecf61638 100644
+--- a/package/mtk/applications/luci-app-mtk/luasrc/view/admin_mtk/mtk_wifi_apcli.htm
++++ b/package/mtk/applications/luci-app-mtk/luasrc/view/admin_mtk/mtk_wifi_apcli.htm
+@@ -136,6 +136,7 @@ <h3><%:ApCli Connection Configurations%></h3>
+                             <td>
+                                 <select cfg="ApCliAuthMode" id="__authModeSel" onchange="ApCliAuthMode_onchange(this.options[this.options.selectedIndex].value, false, true)">
+                                     <% for _,v in ipairs(dev.ApCliAuthModeList) do %>
++                                        <% if not (dev.band == "6G" and v == "WPA2PSKWPA3PSK") then %>
+                                         <% if ((cfgs.ApCliAuthMode == "OPEN" and cfgs.ApCliEncrypType== "NONE" and cfgs.ApCliOWETranIe ~= "1") or
+                                                (cfgs.ApCliAuthMode == "OWE" and cfgs.ApCliEncrypType== "AES" and cfgs.ApCliOWETranIe == "1")) then
+                                             if(v == "Disable") then %>
+@@ -150,19 +151,20 @@ <h3><%:ApCli Connection Configurations%></h3>
+                                         <% else %>
+                                             <option value="<%=v%>" <% if cfgs.ApCliAuthMode==v then %> selected="selected" <% end %>><%=v%></option>
+                                         <% end %>
++                                        <% end %>
+                                     <% end %>
+                                 </select>
+                             </td>
+                         </tr>
+                     </tbody>
+-                    <tbody id="apcli_wpa" <% if cfgs.ApCliAuthMode ~= "WPAPSK" and cfgs.ApCliAuthMode ~= "WPA2PSK" and cfgs.ApCliAuthMode ~= "WPA3PSK" and (not (cfgs.ApCliAuthMode == "OWE" and cfgs.ApCliEncrypType== "AES" and cfgs.ApCliOWETranIe ~= "1")) then %> style="display:none;"<% end %>>
++                    <tbody id="apcli_wpa" <% if cfgs.ApCliAuthMode ~= "WPAPSK" and cfgs.ApCliAuthMode ~= "WPA2PSK" and cfgs.ApCliAuthMode ~= "WPA3PSK" and cfgs.ApCliAuthMode ~= "WPA2PSKWPA3PSK" and (not (cfgs.ApCliAuthMode == "OWE" and cfgs.ApCliEncrypType== "AES" and cfgs.ApCliOWETranIe ~= "1")) then %> style="display:none;"<% end %>>
+                         <tr>
+                             <td><%:Root AP Encryption%></td>
+                             <td>
+                                 <select id="__wpaApCliEncrypType" >
+                                     <% for _, v in ipairs(dev.EncryptionTypeList) do %>
+                                         <% if v ~= "GCMP256" then %>
+-                                            <% if cfgs.ApCliAuthMode == "WPA3PSK" or cfgs.ApCliAuthMode == "OWE" then %>
++                                            <% if cfgs.ApCliAuthMode == "WPA3PSK" or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" or cfgs.ApCliAuthMode == "OWE" then %>
+                                                 <% if v == "AES" then %>
+                                                     <option value="<%=v%>" selected="selected" ><%=v%></option>
+                                                 <% else %>
+@@ -183,7 +185,7 @@ <h3><%:ApCli Connection Configurations%></h3>
+                             </td>
+                         </tr>
+                     </tbody>
+-                    <tbody id="apcli_pmf" <% if cfgs.ApCliAuthMode ~= "WPA2PSK" and cfgs.ApCliAuthMode ~= "WPA3PSK" then %> style="display:none;" <% end %>>
++                    <tbody id="apcli_pmf" <% if cfgs.ApCliAuthMode ~= "WPA2PSK" and cfgs.ApCliAuthMode ~= "WPA3PSK" and cfgs.ApCliAuthMode ~= "WPA2PSKWPA3PSK" then %> style="display:none;" <% end %>>
+                         <tr>
+                             <td><%:ApCli MFPC%></td>
+                             <td>
+@@ -191,7 +193,7 @@ <h3><%:ApCli Connection Configurations%></h3>
+                                 <% if cfgs.ApCliPMFMFPC == "1" then %>
+                                     checked="checked"
+                                 <% end %>
+-                                <% if cfgs.ApCliAuthMode == "WPA3PSK" then %>
++                                <% if cfgs.ApCliAuthMode == "WPA3PSK" or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" then %>
+                                     disabled="disabled"
+                                 <% end %>
+                                 type="checkbox">
+@@ -204,20 +206,20 @@ <h3><%:ApCli Connection Configurations%></h3>
+                                 <% if cfgs.ApCliPMFMFPR == "1" then %>
+                                     checked="checked"
+                                 <% end %>
+-                                <% if cfgs.ApCliAuthMode == "WPA3PSK" then %>
++                                <% if cfgs.ApCliAuthMode == "WPA3PSK" or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" then %>
+                                     disabled="disabled"
+                                 <% end %>
+                                 type="checkbox">
+                             </td>
+                         </tr>
+-                        <tr id="apcli_pmf_sha256_row" <% if cfgs.ApCliAuthMode == "WPA3PSK" then %> style="display:none" <% end %> >
++                        <tr id="apcli_pmf_sha256_row" <% if cfgs.ApCliAuthMode == "WPA3PSK" or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" then %> style="display:none" <% end %> >
+                             <td><%:ApCli MFPSHA256%></td>
+                             <td>
+                                 <input id="__apcli_pmfsha256"
+                                 <% if cfgs.ApCliPMFSHA256 == "1" then %>
+                                     checked="checked"
+                                 <% end %>
+-                                <% if cfgs.ApCliAuthMode == "WPA3PSK" then %>
++                                <% if cfgs.ApCliAuthMode == "WPA3PSK" or cfgs.ApCliAuthMode == "WPA2PSKWPA3PSK" then %>
+                                     disabled="disabled"
+                                 <% end %>
+                                 type="checkbox">
+@@ -568,6 +570,29 @@ <h3><%:ApCli Connection Configurations%></h3>
+                     }
+                 }
+             break;
++            case "WPA2PSKWPA3PSK":
++                apcli_wep_tbody.style.display="none";
++                apcli_wpa_tbody.style.display="";
++                apcli_wpa_key_row.style.display="";
++                apcli_pmf_tbody.style.display="";
++                apcli_pmf_256sha_row.style.display="none";
++                apcli_pmf_pc_cbox.disabled = true;
++                apcli_pmf_pc_cbox.checked = true;
++                apcli_pmf_pr_cbox.disabled = true;
++                apcli_pmf_pr_cbox.checked = false;
++                apcli_pmf_256sha_cbox.disabled = true;
++                apcli_pmf_256sha_cbox.checked = false;
++                for (var idx=0; idx < wpa_enc_type_sel.length; idx++) {
++                    if(wpa_enc_type_sel.options[idx].value == "AES"){
++                        wpa_enc_type_sel.options[idx].disabled = false;
++                        wpa_enc_type_sel.options[idx].selected = true;
++                    }
++                    else{
++                        wpa_enc_type_sel.options[idx].disabled = true;
++                        wpa_enc_type_sel.options[idx].selected = false;
++                    }
++                }
++            break;
+             case "Enhanced Open":
+                 apcli_wep_tbody.style.display="none";
+                 apcli_wpa_tbody.style.display="";
+@@ -655,10 +680,8 @@ <h3><%:ApCli Connection Configurations%></h3>
+                 ApCliAuthMode_onchange("WPA3PSK", false, false);
+             break;
+             case "WPA2PSKWPA3PSK":
+-                auth_mode_sel.value="WPA3PSK";
+-                ApCliAuthMode_onchange("WPA3PSK", false, false);
+-                apcli_pmf_pr_cbox.checked = false;
+-                apcli_pmf_256sha_cbox.checked = false;
++                auth_mode_sel.value="WPA2PSKWPA3PSK";
++                ApCliAuthMode_onchange("WPA2PSKWPA3PSK", false, false);
+             break;
+             case "OWE":
+                 auth_mode_sel.value="Enhanced Open";
+@@ -1059,6 +1082,19 @@ <h3><%:ApCli Connection Configurations%></h3>
+                     return false;
+                 }
+             break;
++            case "WPA2PSKWPA3PSK":
++                if(check_WpaKey()){
++                    datAuthMode.value = "WPA2PSKWPA3PSK";
++                    datEncType.value = "AES";
++                    datPmfPc.value ="1";
++                    datPmfPr.value = "0";
++                    datPmfSha256.value = "0";
++                    datOweTranIe.value = "0";
++                }
++                else{
++                    return false;
++                }
++            break;
+             case "Enhanced Open":
+                 datAuthMode.value = "OWE";
+                 datEncType.value = "AES";
+diff --git a/package/mtk/applications/luci-app-mtk/root/usr/lib/lua/mtkwifi.lua b/package/mtk/applications/luci-app-mtk/root/usr/lib/lua/mtkwifi.lua
+index 431b75b60d5..cb1be400dc5 100644
+--- a/package/mtk/applications/luci-app-mtk/root/usr/lib/lua/mtkwifi.lua
++++ b/package/mtk/applications/luci-app-mtk/root/usr/lib/lua/mtkwifi.lua
+@@ -938,7 +938,7 @@ local ApCliAuthModeList = {
+     "WPA2PSK",
+     "WPA3PSK",
+     -- "WPAPSKWPA2PSK",
+-    -- "WPA2PSKWPA3PSK",
++    "WPA2PSKWPA3PSK",
+     -- "WPA",
+     -- "WPA2",
+     -- "WPAWPA2",
+diff --git a/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js b/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js
+index 20d2f9078a8..0d7369713c3 100644
+--- a/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js
++++ b/package/mtk/applications/luci-app-mtwifi-cfg/root/usr/share/luci-app-mtwifi-cfg/wireless-mtk.js
+@@ -1351,7 +1351,6 @@ return view.extend({
+ 					o.depends('mode', 'sta');
+ 
+ 					o = ss.taboption('advanced', form.Flag, 'ieee80211k', _('802.11k'), _('Enables The 802.11k standard provides information to discover the best available access point'));
+-					o.default = o.enabled;
+ 					o.depends('mode', 'ap');
+ 
+ 					o = ss.taboption('advanced', form.Flag, 'bss_transition', _('BSS Transition'), _('802.11v: Basic Service Set (BSS) transition management.'));
+@@ -1360,7 +1359,7 @@ return view.extend({
+ 
+ 					o = ss.taboption('advanced', form.Value, 'wpa_group_rekey', _('Time interval for rekeying GTK'), _('sec'));
+ 					o.optional    = true;
+-					o.placeholder = 3600;
++					o.placeholder = 86400;
+ 					o.datatype    = 'uinteger';
+ 					o.depends('mode', 'ap');
+ 
+@@ -1388,7 +1387,7 @@ return view.extend({
+ 
+ 					o = ss.taboption('advanced', form.Value, 'dtim_period', _('DTIM Interval'), _('Delivery Traffic Indication Message Interval'));
+ 					o.optional = true;
+-					o.placeholder = 1;
++					o.placeholder = 3;
+ 					o.datatype = 'range(1,255)';
+ 					o.depends('mode', 'ap');
+ 
+@@ -1418,7 +1417,7 @@ return view.extend({
+ 
+ 					o = ss.taboption('advanced', form.Flag, 'uapsd', _('U-APSD'));
+ 					o.depends('mode', 'ap');
+-					o.default = o.enabled;
++					o.default = o.disabled;
+ 				}
+ 
+ 				encr = o = ss.taboption('encryption', form.ListValue, 'encryption', _('Encryption'));
+@@ -1621,6 +1620,7 @@ return view.extend({
+ 					crypto_modes.push(['sae', 'WPA3-SAE', 31]);
+ 					crypto_modes.push(['owe', 'OWE', 1]);
+ 					if (band != '6g') {
++						crypto_modes.push(['sae-mixed', 'WPA2-PSK/WPA3-SAE Mixed Mode', 30]);
+ 						crypto_modes.push(['psk2', 'WPA2-PSK', 35]);
+ 						crypto_modes.push(['psk', 'WPA-PSK', 12]);
+ 						if (ifmode == 'ap') {
+diff --git a/package/mtk/applications/mtwifi-cfg/files/l1util/l1dat_parser.lua b/package/mtk/applications/mtwifi-cfg/files/l1util/l1dat_parser.lua
+index 99e9cbc52c2..9a10b8b6fd1 100644
+--- a/package/mtk/applications/mtwifi-cfg/files/l1util/l1dat_parser.lua
++++ b/package/mtk/applications/mtwifi-cfg/files/l1util/l1dat_parser.lua
+@@ -201,7 +201,6 @@ function l1dat_parser.load_l1_profile(path)
+     local ridx = l1dat_parser.IF_RINDEX
+     local dridx = l1dat_parser.DEV_RINDEX
+     local band_num = l1dat_parser.MAX_NUM_DBDC_BAND
+-    local k, v, dev, i , j, last
+     local devname
+     devs[ridx] = {}
+     devs[dridx] = {}
+diff --git a/package/mtk/applications/mtwifi-cfg/files/l1util/l1util b/package/mtk/applications/mtwifi-cfg/files/l1util/l1util
+index cc277a91200..abe08d4fbc1 100755
+--- a/package/mtk/applications/mtwifi-cfg/files/l1util/l1util
++++ b/package/mtk/applications/mtwifi-cfg/files/l1util/l1util
+@@ -97,7 +97,7 @@ local action = {
+         local band_num = l1parser.MAX_NUM_DBDC_BAND
+         local dbdc_if
+         local count = 0
+-        for k, v in pairs(l1dat) do
++        for _, v in pairs(l1dat) do
+             -- check if last dbdc exists
+             dbdc_if = l1parser.token_get(v.main_ifname, band_num, nil)
+             if dbdc_if then
 diff --git a/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg b/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg
-index 783e6761a0d..0271d370398 100755
+index 61558953d02..783e6761a0d 100755
 --- a/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg
 +++ b/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg
-@@ -33,9 +33,8 @@ function string:split(sep)
- end
+@@ -182,7 +182,7 @@ function vif_count(cfg)
+     local ap_num = 0
+     local apcli_num = 0
  
- function load_profile(path)
--    local cfgs = {}
--
--    cfgobj = datconf.openfile(path)
-+    local cfgs
-+    local cfgobj = datconf.openfile(path)
-     if cfgobj then
-         cfgs = cfgobj:getall()
-         cfgobj:close()
-@@ -92,14 +91,16 @@ end
- 
- function ifup(ifname)
-     if ifname and #ifname > 0 then
--        os.execute("ifconfig "..ifname.." up")
-+        local ok = os.execute("ifconfig "..ifname.." up")
-+        if ok ~= true and ok ~= 0 then error("mtwifi-cfg: interface up failed") end
-         nixio.syslog("info", "mtwifi-cfg: ifconfig up "..ifname)
-     end
- end
- 
- function ifdown(ifname)
-     if ifname and #ifname > 0 then
--        os.execute("ifconfig "..ifname.." down")
-+        local ok = os.execute("ifconfig "..ifname.." down")
-+        if ok ~= true and ok ~= 0 then error("mtwifi-cfg: interface down failed") end
-         nixio.syslog("info", "mtwifi-cfg: ifconfig down "..ifname)
-     end
- end
-@@ -367,19 +368,35 @@ end
- function mtwifi_cfg_setup(argv)
-     local cfg = cjson.decode(argv)
- 
--    utils.log2file("input = " .. inspect(cfg))
-+    if type(cfg) ~= "table" or type(cfg.device) ~= "string" or
-+        type(cfg.config) ~= "table" or type(cfg.interfaces) ~= "table" then
-+        nixio.syslog("err", "mtwifi-cfg: invalid configuration structure")
-+        return false
-+    end
- 
-     local devname = cfg.device
-     local dev = l1dat.devname_ridx[devname]
- 
--    if not dev then return end
-+    if not dev then
-+        nixio.syslog("err", "mtwifi-cfg: unknown wireless device")
-+        return false
-+    end
-+
-+    for _, vif in pairs(cfg.interfaces) do
-+        if type(vif) ~= "table" or type(vif.config) ~= "table" or
-+            (vif.config.mode ~= "ap" and vif.config.mode ~= "sta") or
-+            not defs.enc2dat[vif.config.encryption] then
-+            nixio.syslog("err", "mtwifi-cfg: unsupported interface configuration")
-+            return false
-+        end
-+    end
- 
-     local profile = dev.profile_path
- 
-     local dats = load_profile(profile)
-     if not dats then
-         nixio.syslog("err", "mtwifi-cfg: profile ".. profile .. "open failed")
--        return
-+        return false
-     end
-     local dats_orig = load_profile(profile)
- 
-@@ -387,14 +404,15 @@ function mtwifi_cfg_setup(argv)
- 
-     if vif_num == 0 then
-         nixio.syslog("err", "mtwifi-cfg: not valid vif found!")
--        return
-+        return false
-     end
-     if bssid_num > defs.max_mbssid then
-         nixio.syslog("err", "mtwifi-cfg: too many vifs!")
--        return
-+        return false
-     end
-     if apcli_num > 1 then
-         nixio.syslog("err", "mtwifi-cfg: only support one apcli vif!")
-+        return false
-     end
- 
-         dats.BssidNum = 4
-@@ -403,7 +421,7 @@ function mtwifi_cfg_setup(argv)
-     -- setup wireless mode
-     if type(cfg.config.htmode) ~= type("") then
-         nixio.syslog("err", "mtwifi-cfg: invalid htmode!")
--        return
-+        return false
-     end
- 
-     local WirelessMode
-@@ -433,14 +451,14 @@ function mtwifi_cfg_setup(argv)
- 
-     if not WirelessMode then
-         nixio.syslog("err", "mtwifi-cfg: invalid wireless mode!")
--        return
-+        return false
-     end
- 
-     -- setup bandwidth
-     local bw = string.match(cfg.config.htmode, "%d+")
-     if not bw then
-         nixio.syslog("err", "mtwifi-cfg: invalid bandwidth!")
--        return
-+        return false
-     end
- 
-     -- default bw is 20MHz
-@@ -687,7 +705,7 @@ function mtwifi_cfg_setup(argv)
- 
-     local reinstall_wifidrv = false
-     local cfg_diff = diff_cfg(dats_orig, dats)
--    utils.log2file("diff = " .. inspect(cfg_diff))
-+    utils.log_config_changes(cfg_diff)
- 
-     save_profile(dats, profile)
- 
-@@ -695,7 +713,7 @@ function mtwifi_cfg_setup(argv)
-         if cfg_diff[v] ~= nil then
-             if utils.exists("/sys/module/mt_wifi") == false then
-                 nixio.syslog("err", "mtwifi-cfg: mtwifi module is build-in, please reboot the device!")
--                return
-+                return false
+-    for k,v in pairs(cfg.interfaces) do
++    for _,v in pairs(cfg.interfaces) do
+         vif_num = vif_num + 1
+         if v.config.mode == "ap" then
+             ap_num = ap_num + 1
+@@ -493,6 +493,10 @@ function mtwifi_cfg_setup(argv)
+                 dats.ApCliPMFMFPC = 1
+                 dats.ApCliPMFMFPR = 1
+                 dats.ApCliPMFSHA256 = 0
++            elseif dats.ApCliAuthMode == "WPA2PSKWPA3PSK" then
++                dats.ApCliPMFMFPC = 1
++                dats.ApCliPMFMFPR = 0
++                dats.ApCliPMFSHA256 = 0
              end
-             reinstall_wifidrv = true
+             break
          end
-@@ -757,6 +775,7 @@ function mtwifi_cfg_setup(argv)
-     end
+@@ -595,7 +599,7 @@ function mtwifi_cfg_setup(argv)
+         if v.config.mode == "ap" then
+             set_idx_dat(dats, apidx, "SSID", v.config.ssid)
+             set_idx_dat(dats, apidx, "WPAPSK", v.config.key or "")
+-            set_dat(dats, apidx, "NoForwarding", 0)
++            set_dat(dats, apidx, "NoForwarding", v.config.isolate or 0)
+             set_dat(dats, apidx, "HideSSID", v.config.hidden)
+             set_dat(dats, apidx, "MldGroup", v.config.mlo)
+             if not v.config.mlo then
+@@ -621,14 +625,14 @@ function mtwifi_cfg_setup(argv)
+             set_dat(dats, apidx, "WNMEnable", v.config.bss_transition)
  
-     mtwifi_cfg_iwpriv_hook(cfg)
-+    return true
- end
- 
- function mtwifi_cfg_down(devname)
-@@ -776,14 +795,21 @@ local action = {
- 
-     ["setup"] = function()
-         local argv = io.read()
--        if #argv > 0 then
--            mtwifi_cfg_setup(argv)
-+        if argv and #argv > 0 then
-+            return mtwifi_cfg_setup(argv)
-         end
-+        return false
-     end
+             if is_be_mode(cfg) then
+-                set_dat(dats, apidx, "PpMuMimoDlEnable", not v.config.mumimo_dl and 0 or 1)
+-                set_dat(dats, apidx, "PpMuMimoUlEnable", not v.config.mumimo_ul and 0 or 1)
++                set_dat(dats, apidx, "PpMuMimoDlEnable", v.config.mumimo_dl)
++                set_dat(dats, apidx, "PpMuMimoUlEnable", v.config.mumimo_ul)
+                 set_dat(dats, apidx, "PpOfdmaDlEnable", v.config.ofdma_dl)
+                 set_dat(dats, apidx, "PpOfdmaUlEnable", v.config.ofdma_ul)
+                 set_dat(dats, apidx, "HT_BAWinSize", 1024)
+             elseif is_ax_mode(cfg) then
+-                set_dat(dats, apidx, "MuMimoDlEnable", not v.config.mumimo_dl and 0 or 1)
+-                set_dat(dats, apidx, "MuMimoUlEnable", not v.config.mumimo_ul and 0 or 1)
++                set_dat(dats, apidx, "MuMimoDlEnable", v.config.mumimo_dl)
++                set_dat(dats, apidx, "MuMimoUlEnable", v.config.mumimo_ul)
+                 set_dat(dats, apidx, "MuOfdmaDlEnable", v.config.ofdma_dl)
+                 set_dat(dats, apidx, "MuOfdmaUlEnable", v.config.ofdma_ul)
+                 set_dat(dats, apidx, "HT_BAWinSize", 256)
+diff --git a/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua b/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua
+index 42cc5c41e4c..560d834b3ea 100644
+--- a/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua
++++ b/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_defs.lua
+@@ -26,7 +26,7 @@ mtwifi_defs.vif_cfgs = {
+     ["PMFMFPC"] = "0",
+     ["PMFMFPR"] = "0",
+     ["PMFSHA256"] = "0",
+-    ["RekeyInterval"] = "3600",
++    ["RekeyInterval"] = "86400",
+     ["DefaultKeyID"] = "1",
+     ["IEEE8021X"] = "0",
+     ["Key1Type"] = "0",
+@@ -43,7 +43,7 @@ mtwifi_defs.vif_cfgs = {
+     ["HideSSID"] = "0",
+     ["WirelessMode"] = "",
+     ["NoForwarding"] = "0",
+-    ["APSDCapable"] = "1",
++    ["APSDCapable"] = "0",
+     ["WmmCapable"] = "1",
+     ["FragThreshold"] = "2346",
+     ["RTSThreshold"] = "2347",
+@@ -56,7 +56,7 @@ mtwifi_defs.vif_cfgs = {
+     ["HT_PROTECT"] = "1",
+     ["HT_STBC"] = "1",
+     ["IgmpSnEnable"] = "0",
+-    ["RRMEnable"] = "1",
++    ["RRMEnable"] = "0",
+     ["WNMEnable"] = "0",
+     ["VHT_BW_SIGNAL"] = "0",
+     ["VHT_LDPC"] = "1",
+@@ -74,7 +74,7 @@ mtwifi_defs.vif_cfgs = {
+     ["WdsEnable"] = "0",
+     ["WscConfMode"] = "0",
+     ["TxRate"] = "0",
+-    ["DtimPeriod"] = "1",
++    ["DtimPeriod"] = "3",
  }
  
--if #arg == 1 then
--    action[arg[1]]()
--elseif #arg == 2 then
--    action[arg[1]](arg[2])
-+if (#arg ~= 1 and #arg ~= 2) or not action[arg[1]] then
-+    nixio.syslog("err", "mtwifi-cfg: invalid command")
-+    os.exit(1)
-+end
+ mtwifi_defs.vif_cfgs_idx = {
+@@ -172,7 +172,7 @@ mtwifi_defs.countryRegions = {
+     ["EE"] = { 1, 1 },
+     ["ES"] = { 1, 1 },
+     ["FI"] = { 1, 1 },
+-    ["FR"] = { 1, 2 },
++    ["FR"] = { 1, 1 },
+     ["GE"] = { 1, 2 },
+     ["GB"] = { 1, 1 },
+     ["GR"] = { 1, 1 },
+diff --git a/package/mtk/applications/mtwifi-cfg/files/mtwifi.sh b/package/mtk/applications/mtwifi-cfg/files/mtwifi.sh
+index d64c2da2ca3..67035fdaf04 100755
+--- a/package/mtk/applications/mtwifi-cfg/files/mtwifi.sh
++++ b/package/mtk/applications/mtwifi-cfg/files/mtwifi.sh
+@@ -24,8 +24,8 @@ detect_mtwifi() {
+ 				fi
+ 
+ 				if [ "$band" = "2g" ]; then
+-					htmode="EHT40"
+-					htbsscoex="1"
++					htmode="EHT20"
++					htbsscoex="0"
+ 					ssid="ImmortalWrt-2.4G"
+ 					channel="auto"
+ 				elif [ "$band" = "5g" ]; then
+diff --git a/package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk b/package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk
+index 0aa0d37ccc3..b0a79a82c77 100644
+--- a/package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk
++++ b/package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk
+@@ -4,7 +4,7 @@ CONFIG_HWIFI=m
+ #HWIFI Features
+ CONFIG_HWIFI_HE_SUPPORT=n
+ CONFIG_HWIFI_SW_AMSDU=n
+-CONFIG_HWIFI_MEM_SHRINK=y
++CONFIG_HWIFI_MEM_SHRINK=n
+ 
+ #HWIFI DBG
+ CONFIG_HWIFI_DBG=n
+diff --git a/package/mtk/drivers/mt_wifi7/Makefile b/package/mtk/drivers/mt_wifi7/Makefile
+index 27b60754528..276f2c6c614 100644
+--- a/package/mtk/drivers/mt_wifi7/Makefile
++++ b/package/mtk/drivers/mt_wifi7/Makefile
+@@ -305,7 +305,7 @@ BACKPORT_VERSION:=$(lastword $(subst /, , $(shell find $(KERNEL_BUILD_DIR) -type
+ define KernelPackage/mt_wifi7
+   CATEGORY:=MTK Properties
+   TITLE:=MTK wifi7 AP driver
+-  DEPENDS:=blkid +MTK_WIFI7_CFG80211_SUPPORT:kmod-cfg80211 +kmod-mt_wifi_cmn
++  DEPENDS:=blkid +wireless-tools +MTK_WIFI7_CFG80211_SUPPORT:kmod-cfg80211 +kmod-mt_wifi_cmn
+ ifeq ($(CONFIG_MTK_CONNINFRA_APSOC),y)
+   DEPENDS+=+kmod-conninfra
+ endif
+@@ -469,6 +469,8 @@ endif
+ 	$(INSTALL_BIN) ./files/wifi_testmode.init $(1)/etc/init.d/wifi_testmode
+ 	$(INSTALL_BIN) ./files/wifi_fw_path.init $(1)/etc/init.d/wifi_fw_path
+ 	$(INSTALL_BIN) ./files/wifi_msp.init $(1)/etc/init.d/wifi_msp
++	$(INSTALL_DIR) $(1)/usr/sbin
++	$(INSTALL_BIN) ./files/mwctl $(1)/usr/sbin/mwctl
+ 	$(INSTALL_DIR) $(1)/sbin
+ 	$(INSTALL_BIN) ./files/wifi-testmode.sh $(1)/sbin/testmode.sh
+ 	$(INSTALL_BIN) ./files/wifi-launch_testmode.sh $(1)/sbin/launch_testmode.sh
+diff --git a/package/mtk/drivers/mt_wifi7/files/mwctl b/package/mtk/drivers/mt_wifi7/files/mwctl
+new file mode 100644
+index 00000000000..1fb89170597
+--- /dev/null
++++ b/package/mtk/drivers/mt_wifi7/files/mwctl
+@@ -0,0 +1,10 @@
++#!/bin/sh
 +
-+local ok, result = pcall(action[arg[1]], arg[2])
-+if not ok or result == false then
-+    -- Do not include exception text: parsers and dependencies may echo secrets.
-+    nixio.syslog("err", "mtwifi-cfg: operation failed")
-+    os.exit(1)
- end
-diff --git a/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_utils.lua b/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_utils.lua
-index 4a224eaea01..355805c5d19 100644
---- a/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_utils.lua
-+++ b/package/mtk/applications/mtwifi-cfg/files/mtwifi-cfg/mtwifi_utils.lua
-@@ -1,9 +1,8 @@
- #!/usr/bin/lua
- 
-+local nixio = require "nixio"
- local mtwifi_utils = {}
- 
--local mtwifi_logfile = "/tmp/mtwifi.log"
--
- function mtwifi_utils.esc(x)
-     return (x:gsub('%%', '%%%%')
-              :gsub('^%^', '%%^')
-@@ -83,14 +82,27 @@ function mtwifi_utils.token_get(str, n, v)
- end
- 
- function mtwifi_utils.sleep(s)
--    local ntime = os.clock() + s
--    repeat until os.clock() > ntime
-+    local seconds = math.floor(s)
-+    local nanoseconds = math.floor((s - seconds) * 1000000000)
-+    while true do
-+        local ok, remaining_seconds, remaining_nanoseconds = nixio.nanosleep(seconds, nanoseconds)
-+        if ok then return end
-+        if ok == nil then error("mtwifi-cfg: nanosleep failed") end
-+        -- nixio returns false plus the remaining duration on EINTR.
-+        seconds, nanoseconds = remaining_seconds, remaining_nanoseconds
-+    end
- end
- 
--function mtwifi_utils.log2file(str)
--    logfile = io.open(mtwifi_logfile, "a")
--    logfile:write(os.date("%H:%M:%S", os.time()) .. " " .. str .. "\n")
--    logfile:close()
-+function mtwifi_utils.log_config_changes(diff)
-+    local fields = {}
-+    for field in pairs(diff) do
-+        fields[#fields + 1] = field
-+    end
-+    table.sort(fields)
-+    -- Only log field names, never configuration values or old/new secrets.
-+    -- Use the system log's bounded storage instead of an append-only /tmp file.
-+    nixio.syslog("info", "mtwifi-cfg: changed fields (" .. #fields .. "): " ..
-+        table.concat(fields, ", "):sub(1, 1024))
- end
- 
- return mtwifi_utils
-diff --git a/package/mtk/applications/mtwifi-cfg/files/netifd/mtwifi.sh b/package/mtk/applications/mtwifi-cfg/files/netifd/mtwifi.sh
-index 5cc25d6b93a..29d18ae5ebb 100755
---- a/package/mtk/applications/mtwifi-cfg/files/netifd/mtwifi.sh
-+++ b/package/mtk/applications/mtwifi-cfg/files/netifd/mtwifi.sh
-@@ -92,13 +92,19 @@ mtwifi_vif_sta_set_data() {
++[ "$1" = "dev" ] && shift
++
++if [ ! -x /usr/sbin/iwpriv ]; then
++	echo "iwpriv not found; cannot run mwctl compatibility wrapper" >&2
++	exit 127
++fi
++
++exec /usr/sbin/iwpriv "$@"
+diff --git a/package/mtk/drivers/mt_wifi7/files/wifi_testmode.init b/package/mtk/drivers/mt_wifi7/files/wifi_testmode.init
+index 99573fd92b8..79f13682c48 100644
+--- a/package/mtk/drivers/mt_wifi7/files/wifi_testmode.init
++++ b/package/mtk/drivers/mt_wifi7/files/wifi_testmode.init
+@@ -16,6 +16,20 @@ find_emmc_factory_partition() {
+         done
  }
  
- drv_mtwifi_setup() {
--	ubus -t 120 wait_for network.interface.lan
-+	if ! ubus -t 120 wait_for network.interface.lan; then
-+		wireless_setup_failed "LAN_NOT_READY"
-+		return 1
-+	fi
++append_ate_start() {
++        local ifname="$1"
++
++        {
++                echo "if [ -x /usr/sbin/mwctl ]; then"
++                echo "        /usr/sbin/mwctl ${ifname} set ATE=ATESTART"
++                echo "elif [ -x /usr/sbin/iwpriv ]; then"
++                echo "        /usr/sbin/iwpriv ${ifname} set ATE=ATESTART"
++                echo "else"
++                echo "        echo 'mwctl/iwpriv not found; cannot start ATE' >&2"
++                echo "fi"
++        } >> ${tm_path}
++}
++
+ check_testmode() {
  
- 	local dev="$1"
+ 	local factory_part=$(find_emmc_factory_partition)
+@@ -40,7 +54,7 @@ check_testmode() {
+                                 sed -i 's/TestModeEn=0/TestModeEn=1/g' $profile_path
+                                 touch ${tm_path} && chmod +x ${tm_path}
+                                 IF="$(grep -r INDEX${idx}_main_ifname /etc/wireless/l1profile.dat | cut -d "=" -f 2 | cut -d ";" -f 1)"
+-                                echo "mwctl ${IF} set ATE=ATESTART" >> ${tm_path}
++                                append_ate_start "${IF}"
+                         else
+                                 echo "card${idx} e2p_1af: Normal mode"
+                                 sed -i 's/TestModeEn=1/TestModeEn=0/g' $profile_path
+@@ -50,7 +64,7 @@ check_testmode() {
+                         if [ $((CardTestModeEn & 1)) -eq 1 ]; then
+                                 touch ${tm_path} && chmod +x ${tm_path}
+                                 IF="$(grep -r INDEX${idx}_main_ifname /etc/wireless/l1profile.dat | cut -d "=" -f 2 | cut -d ";" -f 1)"
+-                                echo "mwctl ${IF} set ATE=ATESTART" >> ${tm_path}
++                                append_ate_start "${IF}"
+                         fi
+                 fi
+         done
+diff --git a/package/mtk/drivers/mt_wifi7/src/mt_wifi/common/ba_action.c b/package/mtk/drivers/mt_wifi7/src/mt_wifi/common/ba_action.c
+index 08e109b29f3..1be068dd6f7 100644
+--- a/package/mtk/drivers/mt_wifi7/src/mt_wifi/common/ba_action.c
++++ b/package/mtk/drivers/mt_wifi7/src/mt_wifi/common/ba_action.c
+@@ -1956,14 +1956,40 @@ BOOLEAN ba_resrc_ori_add(
+ 	}
  
- 	json_add_string device "$dev"
+ 	Idx = ba_info->OriWcidArray[TID];
+-	pBAEntry = &ba_ctl->BAOriEntry[Idx];
+ 	if (Idx == 0) {
+-		Status = FALSE;
+-		goto end;
++		/*
++		 * This can happen in two scenarios:
++		 * 1. Unsolicited AddBA Response from peer (e.g., Apple devices).
++		 * 2. Race condition where the local BA entry was cleaned up before receiving the response.
++		 * We try to recover by allocating a new entry on-the-fly.
++		 */
++		MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_WARN,
++			"Recovering BA session: Wcid=%d, TID=%d. Allocating new entry.\n", wcid, TID);
++
++		pBAEntry = ba_alloc_ori_entry(pAd, &Idx);
++		if (!pBAEntry || Idx == 0) {
++			MTWF_DBG(pAd, DBG_CAT_PROTO, CATPROTO_BA, DBG_LVL_ERROR,
++				"Failed to alloc BA entry for recovery\n");
++			Status = FALSE;
++			goto end;
++		}
++		// Initialize the recovered entry as if the handshake just completed.
++		pBAEntry->TID = TID;
++		pBAEntry->pEntry = pEntry;
++		ba_info->OriWcidArray[TID] = Idx;
++		// The status will be Originator_USED, which we handle below.
++	} else {
++		pBAEntry = &ba_ctl->BAOriEntry[Idx];
+ 	}
  
--	lock $LOCK_FILE
-+	if ! lock "$LOCK_FILE"; then
-+		wireless_setup_failed "LOCK_FAILED"
-+		return 1
-+	fi
+ 	/* make sure originator is waiting for response, in case unsolicited add ba response is recieved. */
+-	if (pBAEntry->ORI_BA_Status == Originator_WaitRes) {
++	/*
++	 * Accept BA setup if status is either:
++	 * - Originator_WaitRes: Normal case (we sent AddBA Req)
++	 * - Originator_USED: Recovered/unsolicited case (e.g., from Apple)
++	 */
++	if ((pBAEntry->ORI_BA_Status == Originator_WaitRes) ||
++	    (pBAEntry->ORI_BA_Status == Originator_USED)) {
+ 		pBAEntry->BAWinSize = ba_wsize;
+ 		pBAEntry->TimeOutValue = timeout;
+ 		pBAEntry->amsdu_cap = amsdu_en;
+diff --git a/package/mtk/drivers/wifi-profile/files/common/quick_setting.lua b/package/mtk/drivers/wifi-profile/files/common/quick_setting.lua
+index 4f39f0c778d..48081394d14 100755
+--- a/package/mtk/drivers/wifi-profile/files/common/quick_setting.lua
++++ b/package/mtk/drivers/wifi-profile/files/common/quick_setting.lua
+@@ -166,9 +166,13 @@ function __set_wifi_apcli_security(cfgs, diff, device, devname)
+             commands = string.format([[
+                 iwpriv %s set ApCliAuthMode=WPA2PSKWPA3PSK;
+                 iwpriv %s set ApCliEncrypType=%s;
++                iwpriv %s set ApCliPMFMFPC=1;
++                iwpriv %s set ApCliPMFMFPR=0;
++                iwpriv %s set ApCliPMFSHA256=0;
+                 iwpriv %s set ApCliRekeyMethod=TIME;
+                 iwpriv %s set ApCliWPAPSK="%s";]],
+-            vif.vifname, vif.vifname, vif.EncrypType, vif.vifname, vif.vifname, vif.WPAPSK)
++            vif.vifname, vif.vifname, vif.EncrypType, vif.vifname, vif.vifname, vif.vifname,
++            vif.vifname, vif.vifname, vif.WPAPSK)
+         elseif vif.AuthMode == "WPAPSK" then
+             commands = string.format([[
+                 iwpriv %s set ApCliAuthMode=WPAPSK;
+--- a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c
++++ b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c
+@@ -189,7 +189,7 @@ void set_gmac_ppe_fwd(int id, int enable)
+ #if defined(CONFIG_MEDIATEK_NETSYS_V2) || defined(CONFIG_MEDIATEK_NETSYS_V3)
+ 		if (CFG_PPE_NUM >= 3 && id == NR_GMAC3_PORT)
+ 			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE2);
+-		else if (CFG_PPE_NUM >= 2 && id == NR_GMAC2_PORT)
++		else if (CFG_PPE_NUM >= 2 && id == NR_GMAC3_PORT)
+ 			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE1);
+ 		else
+ 			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE);
+diff --git a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
+index 83751ad3dcb..1933c8fbebf 100644
+--- a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
++++ b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
+@@ -116,7 +116,7 @@ struct hnat_desc {
+ #define skb_hnat_ppe2(skb)						\
+ 	((skb_hnat_sport(skb) == NR_GMAC3_PORT) && (CFG_PPE_NUM >= 3))
+ #define skb_hnat_ppe1(skb)						\
+-	((skb_hnat_sport(skb) == NR_GMAC2_PORT) && (CFG_PPE_NUM >= 2))
++	((skb_hnat_sport(skb) == NR_GMAC3_PORT) && (CFG_PPE_NUM >= 2))
+ #define skb_hnat_ppe(skb)						\
+ 	(skb_hnat_ppe2(skb) ? 2 : (skb_hnat_ppe1(skb) ? 1 : 0))
+ #define headroom_iface(h) (h.iface)
+--- a/target/linux/mediatek/image/filogic.mk
++++ b/target/linux/mediatek/image/filogic.mk
+@@ -351,6 +351,29 @@ endif
+ endef
+ TARGET_DEVICES += bananapi_bpi-r3-mini
  
- 	logger -t "netifd-mtwifi" "up: $dev"
++define Build/tenda-mkdualimageheader
++	printf '%b' "\x47\x6f\x64\x31\x00\x00\x00\x00" >"$@.new"
++	gzip -c "$@" | tail -c8 >>"$@.new"
++	cat "$@" >>"$@.new"
++	mv "$@.new" "$@"
++endef
++
++define Device/tenda_be12-pro
++  DEVICE_VENDOR := Tenda
++  DEVICE_MODEL := BE12 Pro
++  DEVICE_DTS := mt7987a-tenda-be12-pro
++  DEVICE_DTS_DIR := ../dts
++  DEVICE_PACKAGES := mt798x-2p5g-phy-firmware-internal blkid airoha-en8811h-firmware kmod-phy-airoha-en8811h kmod-mt7992-firmware
++  UBINIZE_OPTS := -E 5
++  BLOCKSIZE := 128k
++  PAGESIZE := 2048
++  KERNEL_LOADADDR := 0x40000000
++  KERNEL_INITRAMFS := kernel-bin | lzma | \
++        fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
++  IMAGE/sysupgrade.bin := append-kernel | tenda-mkdualimageheader | sysupgrade-tar kernel=$$$$@ | append-metadata
++endef
++TARGET_DEVICES += tenda_be12-pro
++
+ define Device/bananapi_bpi-r4-lite
+   DEVICE_VENDOR := Bananapi
+   DEVICE_MODEL := BPi-R4 Lite
+--- /dev/null
++++ b/target/linux/mediatek/dts/mt7987a-tenda-be12-pro.dts
+@@ -0,0 +1,418 @@
++// SPDX-License-Identifier: (GPL-2.0 OR MIT)
++/*
++ * Tenda BE12 Pro / 腾达泰山 BE7200 Ultra (MT7987A + MT7992E Closed-Source Wi-Fi 7)
++ * Linux 6.6 DTS for padavanonly/immortalwrt-mt798x-6.6 (mt798x-mt799x-6.6-mtwifi)
++ */
++
++/dts-v1/;
++#include "mt7987a.dtsi"
++#include <dt-bindings/input/input.h>
++#include <dt-bindings/leds/common.h>
++#include <dt-bindings/gpio/gpio.h>
++
++/ {
++	model = "Tenda BE12 Pro";
++	compatible = "tenda,be12-pro", "mediatek,mt7987a", "mediatek,mt7987";
++
++	aliases {
++		label-mac-device = &gmac2;
++		led-boot = &status_green;
++		led-failsafe = &status_red;
++		led-running = &status_green;
++		led-upgrade = &status_red;
++	};
++
++	chosen {
++		bootargs-override = "console=ttyS0,115200n1 earlycon=uart8250,mmio32,0x11000000 pci=pcie_bus_perf";
++	};
++
++	gpio-keys {
++		compatible = "gpio-keys";
++
++		reset {
++			label = "reset";
++			linux,code = <KEY_RESTART>;
++			gpios = <&pio 1 GPIO_ACTIVE_LOW>;
++			debounce-interval = <10>;
++		};
++
++		wps {
++			label = "wps";
++			linux,code = <KEY_WPS_BUTTON>;
++			gpios = <&pio 0 GPIO_ACTIVE_LOW>;
++			debounce-interval = <10>;
++		};
++	};
++
++	gpio-leds {
++		compatible = "gpio-leds";
++
++		status_green: status-green {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_GREEN>;
++			gpios = <&pio 6 GPIO_ACTIVE_LOW>;
++		};
++
++		status_red: status-red {
++			function = LED_FUNCTION_STATUS;
++			color = <LED_COLOR_ID_RED>;
++			gpios = <&pio 7 GPIO_ACTIVE_LOW>;
++		};
++	};
++};
++
++&spi0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&spi0_flash_pins>;
++	status = "okay";
++
++	flash@0 {
++		compatible = "spi-nand";
++		reg = <0>;
++		spi-max-frequency = <52000000>;
++		spi-tx-bus-width = <4>;
++		spi-rx-bus-width = <4>;
++		mediatek,nmbm;
++		mediatek,bmt-max-ratio = <1>;
++		mediatek,bmt-max-reserved-blocks = <64>;
++
++		partitions {
++			compatible = "fixed-partitions";
++			#address-cells = <1>;
++			#size-cells = <1>;
++
++			partition@0 {
++				label = "Bootloader";
++				reg = <0x0000000 0x0300000>;
++				read-only;
++			};
++
++			partition@300000 {
++				label = "u-boot-env";
++				reg = <0x0300000 0x0080000>;
++			};
++
++			factory: partition@380000 {
++				label = "Factory";
++				reg = <0x0380000 0x0400000>;
++				read-only;
++
++				nvmem-layout {
++					compatible = "fixed-layout";
++					#address-cells = <1>;
++					#size-cells = <1>;
++
++					eeprom_factory_0: eeprom@0 {
++						reg = <0x0 0x1e00>;
++					};
++
++					macaddr_factory_4: macaddr@4 {
++						compatible = "mac-base";
++						reg = <0x4 0x6>;
++						#nvmem-cell-cells = <1>;
++					};
++				};
++			};
++
++			partition@780000 {
++				label = "kernel";
++				reg = <0x0780000 0x0600000>;
++			};
++
++			partition@d80000 {
++				label = "ubi";
++				reg = <0x0d80000 0x5a00000>;
++			};
++
++			partition@6780000 {
++				label = "CFG";
++				reg = <0x6780000 0x0400000>;
++				read-only;
++			};
++
++			partition@6b80000 {
++				label = "MISC2";
++				reg = <0x6b80000 0x0400000>;
++				read-only;
++			};
++		};
++	};
++};
++
++&cluster0_opp {
++	opp00 {
++		opp-hz = /bits/ 64 <500000000>;
++		opp-microvolt = <850000>;
++	};
++
++	opp01 {
++		opp-hz = /bits/ 64 <1300000000>;
++		opp-microvolt = <850000>;
++	};
++
++	opp02 {
++		opp-hz = /bits/ 64 <1600000000>;
++		opp-microvolt = <850000>;
++	};
++
++	opp03 {
++		opp-hz = /bits/ 64 <2000000000>;
++		opp-microvolt = <850000>;
++	};
++};
++
++&i2c0 {
++	/delete-property/ pinctrl-names;
++	/delete-property/ pinctrl-0;
++	status = "disabled";
++};
++
++&pwm {
++	status = "disabled";
++};
++
++&usbtphy {
++	status = "disabled";
++};
++
++&tphyu3port0 {
++	status = "disabled";
++};
++
++&ssusb {
++	phys = <&tphyu2port0 PHY_TYPE_USB2>;
++	mediatek,u3p-dis-msk = <1>;
++	status = "disabled";
++};
++
++&pcie0_pins {
++	mux {
++		function = "pcie";
++		groups = "pcie0_pereset", "pcie0_clkreq", "pcie0_wake";
++	};
++};
++
++&pcie0 {
++	pinctrl-names = "default";
++	pinctrl-0 = <&pcie0_pins>;
++	clocks = <&infracfg CLK_INFRA_PCIE_PIPE_P0>,
++		 <&infracfg CLK_INFRA_PCIE_GFMUX_TL_P0>,
++		 <&infracfg CLK_INFRA_PCIE_PERI_26M_CK_P0>,
++		 <&infracfg CLK_INFRA_133M_PCIE_CK_P0>,
++		 <&topckgen CLK_TOP_PEXTP_TL_SEL>;
++	clock-names = "pl_250m", "tl_26m", "peri_26m",
++		      "top_133m", "pextp_clk";
++	wifi-reset-gpios = <&pio 38 GPIO_ACTIVE_HIGH>;
++	wifi-reset-msleep = <1000>;
++	status = "okay";
++
++	pcie@0,0 {
++		reg = <0x0000 0 0 0 0>;
++		device_type = "pci";
++
++		mt7992@0,0 {
++			compatible = "mediatek,mt76";
++			reg = <0x0000 0 0 0 0>;
++			nvmem-cells = <&eeprom_factory_0>;
++			nvmem-cell-names = "eeprom";
++			#address-cells = <1>;
++			#size-cells = <0>;
++			ieee80211-freq-limit = <2400000 2500000>, <5170000 5835000>;
++
++			band@0 {
++				reg = <0>;
++				nvmem-cells = <&macaddr_factory_4 1>;
++				nvmem-cell-names = "mac-address";
++			};
++
++			band@1 {
++				reg = <1>;
++				nvmem-cells = <&macaddr_factory_4 3>;
++				nvmem-cell-names = "mac-address";
++			};
++		};
++	};
++};
++
++&eth {
++	status = "okay";
++};
++
++&gmac0 {
++	/delete-property/ phy-handle;
++	phy-mode = "2500base-x";
++	nvmem-cells = <&macaddr_factory_4 (-2)>;
++	nvmem-cell-names = "mac-address";
++	status = "okay";
++
++	fixed-link {
++		speed = <2500>;
++		full-duplex;
++		pause;
++	};
++};
++
++&gmac1 {
++	phy-mode = "internal";
++	phy-handle = <&phy15>;
++	nvmem-cells = <&macaddr_factory_4 (-2)>;
++	nvmem-cell-names = "mac-address";
++	status = "okay";
++};
++
++&gmac2 {
++	/delete-property/ label;
++	pcs-handle = <&sgmiipcs1>;
++	phy-mode = "2500base-x";
++	phy-handle = <&phy11>;
++	nvmem-cells = <&macaddr_factory_4 (-1)>;
++	nvmem-cell-names = "mac-address";
++	status = "okay";
++
++	/delete-node/ fixed-link;
++};
++
++&mdio {
++	#address-cells = <1>;
++	#size-cells = <0>;
++	/delete-node/ phy@1;
++
++	phy11: phy@11 {
++		compatible = "ethernet-phy-ieee802.3-c45";
++		reg = <11>;
++		reset-assert-us = <10000>;
++		reset-deassert-us = <20000>;
++		reset-gpios = <&pio 48 GPIO_ACTIVE_LOW>;
++	};
++
++	mfd: mfd@1 {
++		compatible = "airoha,an8855-mfd";
++		reg = <1>;
++		status = "okay";
++
++		efuse {
++			compatible = "airoha,an8855-efuse";
++			#nvmem-cell-cells = <0>;
++
++			nvmem-layout {
++				compatible = "fixed-layout";
++				#address-cells = <1>;
++				#size-cells = <1>;
++
++				shift_sel_port0_tx_a: shift-sel-port0-tx-a@c { reg = <0xc 0x4>; };
++				shift_sel_port0_tx_b: shift-sel-port0-tx-b@10 { reg = <0x10 0x4>; };
++				shift_sel_port0_tx_c: shift-sel-port0-tx-c@14 { reg = <0x14 0x4>; };
++				shift_sel_port0_tx_d: shift-sel-port0-tx-d@18 { reg = <0x18 0x4>; };
++
++				shift_sel_port1_tx_a: shift-sel-port1-tx-a@1c { reg = <0x1c 0x4>; };
++				shift_sel_port1_tx_b: shift-sel-port1-tx-b@20 { reg = <0x20 0x4>; };
++				shift_sel_port1_tx_c: shift-sel-port1-tx-c@24 { reg = <0x24 0x4>; };
++				shift_sel_port1_tx_d: shift-sel-port1-tx-d@28 { reg = <0x28 0x4>; };
++
++				shift_sel_port2_tx_a: shift-sel-port2-tx-a@2c { reg = <0x2c 0x4>; };
++				shift_sel_port2_tx_b: shift-sel-port2-tx-b@30 { reg = <0x30 0x4>; };
++				shift_sel_port2_tx_c: shift-sel-port2-tx-c@34 { reg = <0x34 0x4>; };
++				shift_sel_port2_tx_d: shift-sel-port2-tx-d@38 { reg = <0x38 0x4>; };
++
++				shift_sel_port3_tx_a: shift-sel-port3-tx-a@4c { reg = <0x4c 0x4>; };
++				shift_sel_port3_tx_b: shift-sel-port3-tx-b@50 { reg = <0x50 0x4>; };
++				shift_sel_port3_tx_c: shift-sel-port3-tx-c@54 { reg = <0x54 0x4>; };
++				shift_sel_port3_tx_d: shift-sel-port3-tx-d@58 { reg = <0x58 0x4>; };
++			};
++		};
++
++		ethernet-switch {
++			compatible = "airoha,an8855-switch";
++			reset-gpios = <&pio 42 GPIO_ACTIVE_HIGH>;
++			airoha,ext-surge;
++
++			ports {
++				#address-cells = <1>;
++				#size-cells = <0>;
++
++				port@0 {
++					reg = <0>;
++					label = "lan5";
++					phy-mode = "internal";
++					phy-handle = <&internal_phy1>;
++				};
++
++				port@1 {
++					reg = <1>;
++					label = "lan4";
++					phy-mode = "internal";
++					phy-handle = <&internal_phy2>;
++				};
++
++				port@2 {
++					reg = <2>;
++					label = "lan3";
++					phy-mode = "internal";
++					phy-handle = <&internal_phy3>;
++				};
++
++				port@5 {
++					reg = <5>;
++					ethernet = <&gmac0>;
++					phy-mode = "2500base-x";
++
++					fixed-link {
++						speed = <2500>;
++						full-duplex;
++						pause;
++					};
++				};
++			};
++		};
++
++		mdio {
++			compatible = "airoha,an8855-mdio";
++			#address-cells = <1>;
++			#size-cells = <0>;
++
++			internal_phy1: phy@1 {
++				reg = <1>;
++				nvmem-cells = <&shift_sel_port0_tx_a>,
++					      <&shift_sel_port0_tx_b>,
++					      <&shift_sel_port0_tx_c>,
++					      <&shift_sel_port0_tx_d>;
++				nvmem-cell-names = "tx_a", "tx_b", "tx_c", "tx_d";
++			};
++
++			internal_phy2: phy@2 {
++				reg = <2>;
++				nvmem-cells = <&shift_sel_port1_tx_a>,
++					      <&shift_sel_port1_tx_b>,
++					      <&shift_sel_port1_tx_c>,
++					      <&shift_sel_port1_tx_d>;
++				nvmem-cell-names = "tx_a", "tx_b", "tx_c", "tx_d";
++			};
++
++			internal_phy3: phy@3 {
++				reg = <3>;
++				nvmem-cells = <&shift_sel_port2_tx_a>,
++					      <&shift_sel_port2_tx_b>,
++					      <&shift_sel_port2_tx_c>,
++					      <&shift_sel_port2_tx_d>;
++				nvmem-cell-names = "tx_a", "tx_b", "tx_c", "tx_d";
++			};
++		};
++	};
++};
++
++&phy15 {
++	/delete-property/ pinctrl-names;
++	/delete-property/ pinctrl-0;
++	/delete-property/ phy-mode;
++};
++
++&hnat {
++	/delete-property/ mtketh-ppd;
++	mtketh-wan = "eth2";
++	mtketh-lan = "eth0";
++	mtketh-lan2 = "eth1";
++	mtketh-max-gmac = <3>;
++	mtketh-ppe-num = <2>;
++	ext-devices-prefix = "dummy";
++	status = "okay";
++};
+--- a/package/kernel/linux/modules/netdevices.mk
++++ b/package/kernel/linux/modules/netdevices.mk
+@@ -499,8 +499,8 @@ define KernelPackage/phy-airoha-en8811h
+   DEPENDS:=+airoha-en8811h-firmware +kmod-libphy
+   KCONFIG:=CONFIG_AIR_EN8811H_PHY
+   FILES:= \
+-   $(LINUX_DIR)/drivers/net/phy/air_en8811.ko
+-  AUTOLOAD:=$(call AutoLoad,20,air_en8811h,1)
++   $(LINUX_DIR)/drivers/net/phy/air_en8811h.ko
++  AUTOLOAD:=$(call AutoLoad,18,air_en8811h,1)
+ endef
  
-@@ -111,7 +117,11 @@ drv_mtwifi_setup() {
- 	APCLI_IDX=0
- 	for_each_interface sta mtwifi_vif_sta_set_data
+ define KernelPackage/phy-airoha-en8811h/description
+diff --git a/package/mtk/drivers/mt_hwifi/Makefile b/package/mtk/drivers/mt_hwifi/Makefile
+index 4bc2e8d7e09..6bcf4929881 100644
+--- a/package/mtk/drivers/mt_hwifi/Makefile
++++ b/package/mtk/drivers/mt_hwifi/Makefile
+@@ -344,6 +344,8 @@ endif
  
--	json_dump | /sbin/mtwifi_cfg setup
-+	if ! json_dump | /sbin/mtwifi_cfg setup; then
-+		lock -u "$LOCK_FILE"
-+		wireless_setup_failed "MTWIFI_SETUP_FAILED"
-+		return 1
-+	fi
+ ifeq ($(CONFIG_MTK_HWIFI_MEM_SHRINK),y)
+ 	MTK_HWIFI_C_FLAGS+=CONFIG_HWIFI_MEM_SHRINK=y
++else
++	MTK_HWIFI_C_FLAGS+=CONFIG_HWIFI_MEM_SHRINK=n
+ endif
  
- 	for_each_interface ap mtwifi_vif_ap_config
- 	for_each_interface sta mtwifi_vif_sta_config
+ ifeq ($(CONFIG_PACKAGE_kmod-mt_wifi_cmn),y)
+diff --git a/target/linux/mediatek/filogic/base-files/etc/board.d/02_network b/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
+index 761577d5a87..bb97040f438 100644
+--- a/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
++++ b/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
+@@ -215,6 +215,9 @@ mediatek_setup_interfaces()
+ 	mediatek,mt7987a-spim-nand-cob*)
+ 		ucidef_set_interfaces_lan_wan "eth0 eth2" eth1
+ 		;;
++	tenda,be12-pro)
++		ucidef_set_interfaces_lan_wan "lan3 lan4 lan5 eth1" eth2
++		;;
+ 	hiveton,h5000m|\
+ 	mediatek,mt7987*)
+ 		ucidef_set_interfaces_lan_wan "eth0 hnat" eth1
+diff --git a/target/linux/mediatek/filogic/config-6.6 b/target/linux/mediatek/filogic/config-6.6
+index 37d81a00819..9e2606545b0 100644
+--- a/target/linux/mediatek/filogic/config-6.6
++++ b/target/linux/mediatek/filogic/config-6.6
+@@ -2,7 +2,7 @@ CONFIG_64BIT=y
+ # CONFIG_AHCI_MTK is not set
+ # CONFIG_AIROHA_AN8801_PHY is not set
+ # CONFIG_AIROHA_EN8801SC_PHY is not set
+-# CONFIG_AIR_AN8855_PHY is not set
++CONFIG_AIR_AN8855_PHY=y
+ # CONFIG_AIR_EN8811H_PHY is not set
+ # CONFIG_AIR_EN8811H_PHY_DEBUGFS is not set
+ # CONFIG_AN8855_GSW is not set
+@@ -250,7 +250,7 @@ CONFIG_LZO_COMPRESS=y
+ CONFIG_LZO_DECOMPRESS=y
+ CONFIG_MAGIC_SYSRQ=y
+ CONFIG_MAXLINEAR_GPHY=y
+-# CONFIG_MDIO_AN8855 is not set
++CONFIG_MDIO_AN8855=y
+ CONFIG_MDIO_BUS=y
+ CONFIG_MDIO_DEVICE=y
+ CONFIG_MDIO_DEVRES=y
+@@ -260,7 +260,7 @@ CONFIG_MEDIATEK_GE_SOC_PHY=y
+ CONFIG_MEDIATEK_NETSYS_V3=y
+ CONFIG_MEDIATEK_WATCHDOG=y
+ CONFIG_MESSAGE_LOGLEVEL_DEFAULT=7
+-# CONFIG_MFD_AIROHA_AN8855 is not set
++CONFIG_MFD_AIROHA_AN8855=y
+ CONFIG_MFD_CORE=y
+ CONFIG_MFD_SYSCON=y
+ CONFIG_MIGRATION=y
+@@ -318,7 +318,7 @@ CONFIG_NETFILTER_INGRESS=y
+ # CONFIG_NETKIT is not set
+ CONFIG_NET_DEVLINK=y
+ CONFIG_NET_DSA=y
+-# CONFIG_NET_DSA_AN8855 is not set
++CONFIG_NET_DSA_AN8855=y
+ CONFIG_NET_DSA_MT7530=y
+ CONFIG_NET_DSA_MT7530_MDIO=y
+ CONFIG_NET_DSA_MT7530_MMIO=y
+@@ -345,7 +345,7 @@ CONFIG_NO_HZ_COMMON=y
+ CONFIG_NO_HZ_IDLE=y
+ CONFIG_NR_CPUS=4
+ CONFIG_NVMEM=y
+-# CONFIG_NVMEM_AN8855_EFUSE is not set
++CONFIG_NVMEM_AN8855_EFUSE=y
+ CONFIG_NVMEM_BLOCK=y
+ CONFIG_NVMEM_LAYOUTS=y
+ CONFIG_NVMEM_LAYOUT_ADTRAN=y
+diff --git a/target/linux/mediatek/patches-6.6/9995-hack.patch b/target/linux/mediatek/patches-6.6/9995-hack.patch
+index 9ebff2a5704..222a2ceb0f8 100644
+--- a/target/linux/mediatek/patches-6.6/9995-hack.patch
++++ b/target/linux/mediatek/patches-6.6/9995-hack.patch
+@@ -1,15 +1,3 @@
+---- a/drivers/net/phy/Makefile
+-+++ b/drivers/net/phy/Makefile
+-@@ -52,7 +52,8 @@ obj-$(CONFIG_ADIN1100_PHY)	+= adin1100.o
+- obj-$(CONFIG_AIROHA_AN8801_PHY)	+= an8801.o
+- obj-$(CONFIG_AIROHA_EN8801SC_PHY)   += en8801sc.o
+- obj-$(CONFIG_AIR_AN8855_PHY)		+= air_an8855.o
+--obj-$(CONFIG_AIR_EN8811H_PHY)   += air_en8811h.o
+-+air_en8811-y := air_en8811h_main.o air_en8811h_api.o
+-+obj-$(CONFIG_AIR_EN8811H_PHY)   += air_en8811.o
+- obj-$(CONFIG_AMD_PHY)		+= amd.o
+- obj-$(CONFIG_AQUANTIA_PHY)	+= aquantia/
+- obj-$(CONFIG_AX88796B_PHY)	+= ax88796b.o
+ --- a/drivers/usb/serial/option.c
+ +++ b/drivers/usb/serial/option.c
+ @@ -2380,9 +2380,17 @@ static const struct usb_device_id option
+--- a/package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat
++++ b/package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat
+@@ -5,7 +5,3 @@ BN1_profile_path=/etc/wireless/mediatek/mt7992.b1.dat
+ E2pAccessMode=2
+ TestModeEn=0
+ WHNAT=1
+-EDCCARegion=0
+-RED_Enable=1
+-RxEnhanceEn=1
+-MloSyncTx=1
+--- a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
++++ b/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
+@@ -1023,9 +1023,9 @@ function buildForm(features, config) {
+ 	var s = m.section(form.NamedSection, 'config', 'turboacc');
+ 	var o;
+ 	var tcpccaOptions = parseTokenList(features.hasTCPCCA);
+-	var showFlowOffloading = true;
+-	var showFastClassifier = true;
+-	var showShortcutFeCm = true;
++	var showFlowOffloading = false;
++	var showFastClassifier = false;
++	var showShortcutFeCm = false;
+ 	var showMediatekHnat = true;
+ 
+ 	s.tab('engine', _('Main path'), _('Select the primary acceleration engine.'));
+@@ -1162,7 +1162,7 @@ function buildForm(features, config) {
+ 	o = s.taboption('experience', form.ListValue, 'fullcone', _('Full cone NAT'),
+ 		_('Enable for gaming or P2P needs.'));
+ 	o.value('0', _('Disable'));
+-	if (features.hasXTFULLCONENAT || config.fullcone === '1')
++	if (false)
+ 		o.value('1', _('XT_FULLCONE_NAT'));
+ 	o.value('2', _('Boardcom_FULLCONE_NAT'));
+ 	o.default = config.fullcone || getDefaultFullcone(features);
+--- a/package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc
++++ b/package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc
+@@ -79,14 +79,6 @@ _uci_bool_enabled() {
+ 	return 1
+ }
+ 
+-default_fullcone_mode() {
+-	if [ -e "/lib/modules/$(uname -r)/xt_FULLCONENAT.ko" ]; then
+-		printf '1\n'
+-	else
+-		printf '2\n'
+-	fi
+-}
+-
+ # ---------------------------------------------------------------------------
+ # procd lifecycle
+ # ---------------------------------------------------------------------------
+@@ -199,7 +191,7 @@ start_service() {
+ 
+ 	# ---------- fullcone NAT ----------
+ 	local fullcone
+-	config_get fullcone "config" "fullcone" "$(default_fullcone_mode)"
++	config_get fullcone "config" "fullcone" "2"
+ 	if [ -w "/proc/sys/net/netfilter/nf_conntrack_nat_mode" ]; then
+ 		echo "$fullcone" >"/proc/sys/net/netfilter/nf_conntrack_nat_mode" 2>/dev/null || \
+ 			logger -t turboacc "WARNING: failed to write nf_conntrack_nat_mode=$fullcone"
+--- a/package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc
++++ b/package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc
+@@ -33,11 +33,7 @@ else
+ 	uci -q set "turboacc.config.fastpath"="none"
+ fi
+ 
+-if has_module_file "xt_FULLCONENAT"; then
+-	uci -q set "turboacc.config.fullcone"="1"
+-else
+-	uci -q set "turboacc.config.fullcone"="2"
+-fi
++uci -q set "turboacc.config.fullcone"="2"
+ 
+ uci -q commit "turboacc"
+ 
+--- /dev/null
++++ b/target/linux/mediatek/patches-6.6/999991-mtk_eth_soc-reset-sent-ppd-per-rx-desc.patch
+@@ -0,0 +1,12 @@
++diff --git a/drivers/net/ethernet/mediatek/mtk_eth_soc.c b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++index c19cb45..2bf37b8 100644
++--- a/drivers/net/ethernet/mediatek/mtk_eth_soc.c
+++++ b/drivers/net/ethernet/mediatek/mtk_eth_soc.c
++@@ -2489,6 +2489,7 @@ static int mtk_poll_rx(struct napi_struct *napi, int budget,
++ 			mac = RX_DMA_GET_SPORT(trxd.rxd4) - 1;
++ 		}
++ 
+++		sent_ppd = 0;
++ 		if ( (mac == 4) || ((FIELD_GET(MTK_RXD5_PPE_CPU_REASON, trxd.rxd5)) == HIT_BIND_FORCE_TO_CPU)) 
++ 			{
++ 			sent_ppd = 1;
+--- a/package/base-files/files/bin/config_generate
++++ b/package/base-files/files/bin/config_generate
+@@ -162,7 +162,7 @@ generate_network() {
+ 		static)
+ 			local ipad
+ 			case "$1" in
+-				lan) ipad=${ipaddr:-"192.168.6.1"} ;;
++				lan) ipad=${ipaddr:-"192.168.1.1"} ;;
+ 				*) ipad=${ipaddr:-"192.168.$((addr_offset++)).1"} ;;
+ 			esac
+ 
+@@ -314,14 +314,14 @@ generate_static_system() {
+ 		set system.@system[-1].hostname='ImmortalWrt'
+ 		set system.@system[-1].timezone='UTC'
+ 		set system.@system[-1].ttylogin='0'
+-		set system.@system[-1].log_size='128'
++		set system.@system[-1].log_size='512'
+ 		set system.@system[-1].urandom_seed='0'
+ 
+ 		delete system.ntp
+ 		set system.ntp='timeserver'
+ 		set system.ntp.enabled='1'
+ 		set system.ntp.enable_server='0'
+-		add_list system.ntp.server='time1.apple.com'
++		add_list system.ntp.server='time.apple.com'
+ 		add_list system.ntp.server='time1.google.com'
+ 		add_list system.ntp.server='time.cloudflare.com'
+ 		add_list system.ntp.server='pool.ntp.org'
+--- a/package/base-files/files/etc/shadow
++++ b/package/base-files/files/etc/shadow
+@@ -1,4 +1,4 @@
+-root:$5$36Dd/qyvVPWB8k94$DffqyLGvY827IFS7oJ5SwV6FFCS.qsrALBczTZMhCT7:20330:0:99999:7:::
++root:::0:99999:7:::
+ daemon:*:0:0:99999:7:::
+ ftp:*:0:0:99999:7:::
+ network:*:0:0:99999:7:::
+--- a/feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css
++++ b/feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css
+@@ -1380,6 +1380,7 @@ footer > a {
+ .alert.error,
+ .alert-message.error {
+   background-color: var(--warning);
++  color: var(--yellow);
+ }
+ .alert h4,
+ .alert-message h4 {
