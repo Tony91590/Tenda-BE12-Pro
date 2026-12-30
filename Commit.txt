@@ -1,3 +1,24 @@
+
+git checkout BE12
+
+git fetch origin
+
+git pull --rebase origin BE12
+
+sed -i 's/\r$//' package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
+
+curl -L "https://raw.githubusercontent.com/Tony91590/Tenda-BE12-Pro/refs/heads/perso-test/diff1.patch" -o /tmp/diff1.patch
+
+patch -p1 < /tmp/diff1.patch
+
+git add -A
+
+git commit -m "Add Tenda BE12 Pro device support"
+
+git push origin BE12
+
+
+
 git checkout be12
 
 curl -L "https://raw.githubusercontent.com/Tony91590/Tenda-BE12-Pro/refs/heads/perso-test/diff.patch" -o /tmp/diff.patch
