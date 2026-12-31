@@ -51,6 +51,7 @@ fi
 echo "[INFO] Removing patch backup files..."
 
 rm -f \
+target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat_nf_hook.c.orig \
 package/emortal/default-settings/files/99-default-settings.orig \
 package/kernel/linux/modules/netdevices.mk.orig \
 package/mtk/applications/luci-app-eqos-mtk/root/etc/init.d/eqos.orig \
