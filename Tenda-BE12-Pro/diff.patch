@@ -3898,7 +3898,7 @@ index 9ebff2a5704..222a2ceb0f8 100644
  .alert-message h4 {
 --- a/package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc
 +++ b/package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc
-@@ -216,6 +216,11 @@ start_service() {
+@@ -208,6 +208,11 @@ start_service() {
  	fi
  
  	logger -t turboacc "started (fastpath=$fastpath fullcone=$fullcone tcpcca=$tcpcca)"
