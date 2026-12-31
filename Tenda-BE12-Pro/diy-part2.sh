@@ -37,15 +37,26 @@ ln -s ifup package/network/config/netifd/files/sbin/ifdown
 
 echo "[OK] Symlink ifdown -> ifup created."
 
-# Apply custom diff patch
+# Apply custom Tenda BE12 Pro patch
 PATCH_FILE="$GITHUB_WORKSPACE/Tenda-BE12-Pro/diff.patch"
 
 if [ -f "$PATCH_FILE" ]; then
-    echo "[INFO] Applying custom diff.patch..."
+    echo "[INFO] Applying Tenda BE12 Pro support patch..."
     patch -p1 < "$PATCH_FILE"
-    echo "[OK] Custom diff.patch applied successfully."
+    echo "[OK] Tenda BE12 Pro support patch applied successfully."
 else
-    echo "[WARNING] diff.patch not found: $PATCH_FILE"
+    echo "[WARNING] Tenda BE12 Pro patch not found: $PATCH_FILE"
+fi
+
+# Apply custom Argon theme patch
+ARGON_PATCH="$GITHUB_WORKSPACE/Tenda-BE12-Pro/argon.patch"
+
+if [ -f "$ARGON_PATCH" ]; then
+    echo "[INFO] Applying Argon theme patch..."
+    patch -p1 < "$ARGON_PATCH"
+    echo "[OK] Argon theme patch applied successfully."
+else
+    echo "[WARNING] Argon theme patch not found: $ARGON_PATCH"
 fi
 
 echo "[INFO] Removing patch backup files..."
