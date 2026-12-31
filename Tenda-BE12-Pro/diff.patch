@@ -1,3 +1,89 @@
+From 1b38ff1e629f1c6fcad1fb52735ec9329d924d63 Mon Sep 17 00:00:00 2001
+From: Tony91590 <91764010+Tony91590@users.noreply.github.com>
+Date: Wed, 30 Dec 2026 17:30:23 +0000
+Subject: [PATCH] Add Tenda BE12 Pro device support
+
+---
+ package/base-files/files/bin/config_generate  |   6 +-
+ package/base-files/files/etc/shadow           |   2 +-
+ .../files/99-default-settings                 |   7 +
+ package/kernel/linux/modules/netdevices.mk    |   4 +-
+ .../luci-app-eqos-mtk/root/etc/init.d/eqos    |   2 +-
+ .../luasrc/controller/mtkwifi.lua             |  12 +-
+ .../luasrc/view/admin_mtk/mtk_wifi_apcli.htm  |  58 ++-
+ .../luci-app-mtk/root/usr/lib/lua/mtkwifi.lua |   2 +-
+ .../share/luci-app-mtwifi-cfg/wireless-mtk.js |   8 +-
+ .../luci-static/resources/view/turboacc.js    |   8 +-
+ .../root/etc/init.d/turboacc                  |  10 +-
+ .../root/etc/uci-defaults/turboacc            |   6 +-
+ .../mtwifi-cfg/files/l1util/l1dat_parser.lua  |   1 -
+ .../mtwifi-cfg/files/l1util/l1util            |   2 +-
+ .../mtwifi-cfg/files/mtwifi-cfg/mtwifi_cfg    |  16 +-
+ .../files/mtwifi-cfg/mtwifi_defs.lua          |  10 +-
+ .../applications/mtwifi-cfg/files/mtwifi.sh   |   4 +-
+ package/mtk/drivers/mt_hwifi/Makefile         |   2 +
+ .../drivers/mt_hwifi/src/wlan_hwifi/config.mk |   2 +-
+ package/mtk/drivers/mt_wifi7/Makefile         |   4 +-
+ package/mtk/drivers/mt_wifi7/files/mwctl      |  10 +
+ .../drivers/mt_wifi7/files/wifi_testmode.init |  18 +-
+ .../mt_wifi7/src/mt_wifi/common/ba_action.c   |  34 +-
+ .../files/common/quick_setting.lua            |   6 +-
+ .../wifi-profile/files/mt7992/mt7992.1.dat    |   4 -
+ .../mediatek/dts/mt7987a-tenda-be12-pro.dts   | 418 ++++++++++++++++++
+ .../net/ethernet/mediatek/mtk_hnat/hnat.c     |   2 +-
+ .../ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h  |   2 +-
+ .../filogic/base-files/etc/board.d/02_network |   3 +
+ target/linux/mediatek/filogic/config-6.6      |  10 +-
+ target/linux/mediatek/image/filogic.mk        |  23 +
+ .../mediatek/patches-6.6/9995-hack.patch      |  12 -
+ ...k_eth_soc-reset-sent-ppd-per-rx-desc.patch |  12 +
+ 33 files changed, 630 insertions(+), 90 deletions(-)
+ create mode 100644 package/mtk/drivers/mt_wifi7/files/mwctl
+ create mode 100644 target/linux/mediatek/dts/mt7987a-tenda-be12-pro.dts
+ create mode 100644 target/linux/mediatek/patches-6.6/999991-mtk_eth_soc-reset-sent-ppd-per-rx-desc.patch
+
+diff --git a/package/base-files/files/bin/config_generate b/package/base-files/files/bin/config_generate
+index 2a0462ea56c..ecd6c41771d 100755
+--- a/package/base-files/files/bin/config_generate
++++ b/package/base-files/files/bin/config_generate
+@@ -162,7 +162,7 @@ generate_network() {
+ 		static)
+ 			local ipad
+ 			case "$1" in
+-				lan) ipad=${ipaddr:-"192.168.6.1"} ;;
++				lan) ipad=${ipaddr:-"192.168.1.1"} ;;
+ 				*) ipad=${ipaddr:-"192.168.$((addr_offset++)).1"} ;;
+ 			esac
+ 
+@@ -314,14 +314,14 @@ generate_static_system() {
+ 		set system.@system[-1].hostname='ImmortalWrt'
+ 		set system.@system[-1].timezone='UTC'
+ 		set system.@system[-1].ttylogin='0'
+-		set system.@system[-1].log_size='128'
++		set system.@system[-1].log_size='512'
+ 		set system.@system[-1].urandom_seed='0'
+ 
+ 		delete system.ntp
+ 		set system.ntp='timeserver'
+ 		set system.ntp.enabled='1'
+ 		set system.ntp.enable_server='0'
+-		add_list system.ntp.server='time1.apple.com'
++		add_list system.ntp.server='time.apple.com'
+ 		add_list system.ntp.server='time1.google.com'
+ 		add_list system.ntp.server='time.cloudflare.com'
+ 		add_list system.ntp.server='pool.ntp.org'
+diff --git a/package/base-files/files/etc/shadow b/package/base-files/files/etc/shadow
+index 27f73e115a9..39bdb9c90a3 100644
+--- a/package/base-files/files/etc/shadow
++++ b/package/base-files/files/etc/shadow
+@@ -1,4 +1,4 @@
+-root:$5$36Dd/qyvVPWB8k94$DffqyLGvY827IFS7oJ5SwV6FFCS.qsrALBczTZMhCT7:20330:0:99999:7:::
++root:::0:99999:7:::
+ daemon:*:0:0:99999:7:::
+ ftp:*:0:0:99999:7:::
+ network:*:0:0:99999:7:::
+diff --git a/package/emortal/default-settings/files/99-default-settings b/package/emortal/default-settings/files/99-default-settings
+index db753461ccd..571b3c16346 100755
 --- a/package/emortal/default-settings/files/99-default-settings
 +++ b/package/emortal/default-settings/files/99-default-settings
 @@ -12,6 +12,13 @@ if ! uci -q get system.@imm_init[0].lang > "/dev/null"; then
@@ -14,6 +100,23 @@
  sed -i "/log-facility/d" "/etc/dnsmasq.conf"
  echo "log-facility=/dev/null" >> "/etc/dnsmasq.conf"
  
+diff --git a/package/kernel/linux/modules/netdevices.mk b/package/kernel/linux/modules/netdevices.mk
+index 91a166e8e41..a260051b0cb 100644
+--- a/package/kernel/linux/modules/netdevices.mk
++++ b/package/kernel/linux/modules/netdevices.mk
+@@ -499,8 +499,8 @@ define KernelPackage/phy-airoha-en8811h
+   DEPENDS:=+airoha-en8811h-firmware +kmod-libphy
+   KCONFIG:=CONFIG_AIR_EN8811H_PHY
+   FILES:= \
+-   $(LINUX_DIR)/drivers/net/phy/air_en8811.ko
+-  AUTOLOAD:=$(call AutoLoad,20,air_en8811h,1)
++   $(LINUX_DIR)/drivers/net/phy/air_en8811h.ko
++  AUTOLOAD:=$(call AutoLoad,18,air_en8811h,1)
+ endef
+ 
+ define KernelPackage/phy-airoha-en8811h/description
+diff --git a/package/mtk/applications/luci-app-eqos-mtk/root/etc/init.d/eqos b/package/mtk/applications/luci-app-eqos-mtk/root/etc/init.d/eqos
+index e6b72b99f36..c6f8944ea86 100755
 --- a/package/mtk/applications/luci-app-eqos-mtk/root/etc/init.d/eqos
 +++ b/package/mtk/applications/luci-app-eqos-mtk/root/etc/init.d/eqos
 @@ -8,7 +8,7 @@ parse_device() {
@@ -259,6 +362,77 @@ index 20d2f9078a8..0d7369713c3 100644
  						crypto_modes.push(['psk2', 'WPA2-PSK', 35]);
  						crypto_modes.push(['psk', 'WPA-PSK', 12]);
  						if (ifmode == 'ap') {
+diff --git a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js b/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
+index 6c6031bc972..0f5583d5622 100644
+--- a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
++++ b/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
+@@ -1023,9 +1023,9 @@ function buildForm(features, config) {
+ 	var s = m.section(form.NamedSection, 'config', 'turboacc');
+ 	var o;
+ 	var tcpccaOptions = parseTokenList(features.hasTCPCCA);
+-	var showFlowOffloading = true;
+-	var showFastClassifier = true;
+-	var showShortcutFeCm = true;
++	var showFlowOffloading = false;
++	var showFastClassifier = false;
++	var showShortcutFeCm = false;
+ 	var showMediatekHnat = true;
+ 
+ 	s.tab('engine', _('Main path'), _('Select the primary acceleration engine.'));
+@@ -1162,7 +1162,7 @@ function buildForm(features, config) {
+ 	o = s.taboption('experience', form.ListValue, 'fullcone', _('Full cone NAT'),
+ 		_('Enable for gaming or P2P needs.'));
+ 	o.value('0', _('Disable'));
+-	if (features.hasXTFULLCONENAT || config.fullcone === '1')
++	if (false)
+ 		o.value('1', _('XT_FULLCONE_NAT'));
+ 	o.value('2', _('Boardcom_FULLCONE_NAT'));
+ 	o.default = config.fullcone || getDefaultFullcone(features);
+diff --git a/package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc b/package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc
+index 84cb32b050c..cb04f986682 100644
+--- a/package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc
++++ b/package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc
+@@ -79,14 +79,6 @@ _uci_bool_enabled() {
+ 	return 1
+ }
+ 
+-default_fullcone_mode() {
+-	if [ -e "/lib/modules/$(uname -r)/xt_FULLCONENAT.ko" ]; then
+-		printf '1\n'
+-	else
+-		printf '2\n'
+-	fi
+-}
+-
+ # ---------------------------------------------------------------------------
+ # procd lifecycle
+ # ---------------------------------------------------------------------------
+@@ -199,7 +191,7 @@ start_service() {
+ 
+ 	# ---------- fullcone NAT ----------
+ 	local fullcone
+-	config_get fullcone "config" "fullcone" "$(default_fullcone_mode)"
++	config_get fullcone "config" "fullcone" "2"
+ 	if [ -w "/proc/sys/net/netfilter/nf_conntrack_nat_mode" ]; then
+ 		echo "$fullcone" >"/proc/sys/net/netfilter/nf_conntrack_nat_mode" 2>/dev/null || \
+ 			logger -t turboacc "WARNING: failed to write nf_conntrack_nat_mode=$fullcone"
+diff --git a/package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc b/package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc
+index 0aa5e7769cb..97114d9fbe6 100644
+--- a/package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc
++++ b/package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc
+@@ -33,11 +33,7 @@ else
+ 	uci -q set "turboacc.config.fastpath"="none"
+ fi
+ 
+-if has_module_file "xt_FULLCONENAT"; then
+-	uci -q set "turboacc.config.fullcone"="1"
+-else
+-	uci -q set "turboacc.config.fullcone"="2"
+-fi
++uci -q set "turboacc.config.fullcone"="2"
+ 
+ uci -q commit "turboacc"
+ 
 diff --git a/package/mtk/applications/mtwifi-cfg/files/l1util/l1dat_parser.lua b/package/mtk/applications/mtwifi-cfg/files/l1util/l1dat_parser.lua
 index 99e9cbc52c2..9a10b8b6fd1 100644
 --- a/package/mtk/applications/mtwifi-cfg/files/l1util/l1dat_parser.lua
@@ -400,6 +574,19 @@ index d64c2da2ca3..67035fdaf04 100755
  					ssid="ImmortalWrt-2.4G"
  					channel="auto"
  				elif [ "$band" = "5g" ]; then
+diff --git a/package/mtk/drivers/mt_hwifi/Makefile b/package/mtk/drivers/mt_hwifi/Makefile
+index 4bc2e8d7e09..6bcf4929881 100644
+--- a/package/mtk/drivers/mt_hwifi/Makefile
++++ b/package/mtk/drivers/mt_hwifi/Makefile
+@@ -344,6 +344,8 @@ endif
+ 
+ ifeq ($(CONFIG_MTK_HWIFI_MEM_SHRINK),y)
+ 	MTK_HWIFI_C_FLAGS+=CONFIG_HWIFI_MEM_SHRINK=y
++else
++	MTK_HWIFI_C_FLAGS+=CONFIG_HWIFI_MEM_SHRINK=n
+ endif
+ 
+ ifeq ($(CONFIG_PACKAGE_kmod-mt_wifi_cmn),y)
 diff --git a/package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk b/package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk
 index 0aa0d37ccc3..b0a79a82c77 100644
 --- a/package/mtk/drivers/mt_hwifi/src/wlan_hwifi/config.mk
@@ -562,62 +749,21 @@ index 4f39f0c778d..48081394d14 100755
          elseif vif.AuthMode == "WPAPSK" then
              commands = string.format([[
                  iwpriv %s set ApCliAuthMode=WPAPSK;
---- a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c
-+++ b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c
-@@ -189,7 +189,7 @@ void set_gmac_ppe_fwd(int id, int enable)
- #if defined(CONFIG_MEDIATEK_NETSYS_V2) || defined(CONFIG_MEDIATEK_NETSYS_V3)
- 		if (CFG_PPE_NUM >= 3 && id == NR_GMAC3_PORT)
- 			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE2);
--		else if (CFG_PPE_NUM >= 2 && id == NR_GMAC2_PORT)
-+		else if (CFG_PPE_NUM >= 2 && id == NR_GMAC3_PORT)
- 			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE1);
- 		else
- 			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE);
-diff --git a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
-index 83751ad3dcb..1933c8fbebf 100644
---- a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
-+++ b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
-@@ -116,7 +116,7 @@ struct hnat_desc {
- #define skb_hnat_ppe2(skb)						\
- 	((skb_hnat_sport(skb) == NR_GMAC3_PORT) && (CFG_PPE_NUM >= 3))
- #define skb_hnat_ppe1(skb)						\
--	((skb_hnat_sport(skb) == NR_GMAC2_PORT) && (CFG_PPE_NUM >= 2))
-+	((skb_hnat_sport(skb) == NR_GMAC3_PORT) && (CFG_PPE_NUM >= 2))
- #define skb_hnat_ppe(skb)						\
- 	(skb_hnat_ppe2(skb) ? 2 : (skb_hnat_ppe1(skb) ? 1 : 0))
- #define headroom_iface(h) (h.iface)
---- a/target/linux/mediatek/image/filogic.mk
-+++ b/target/linux/mediatek/image/filogic.mk
-@@ -351,6 +351,29 @@ endif
- endef
- TARGET_DEVICES += bananapi_bpi-r3-mini
- 
-+define Build/tenda-mkdualimageheader
-+	printf '%b' "\x47\x6f\x64\x31\x00\x00\x00\x00" >"$@.new"
-+	gzip -c "$@" | tail -c8 >>"$@.new"
-+	cat "$@" >>"$@.new"
-+	mv "$@.new" "$@"
-+endef
-+
-+define Device/tenda_be12-pro
-+  DEVICE_VENDOR := Tenda
-+  DEVICE_MODEL := BE12 Pro
-+  DEVICE_DTS := mt7987a-tenda-be12-pro
-+  DEVICE_DTS_DIR := ../dts
-+  DEVICE_PACKAGES := mt798x-2p5g-phy-firmware-internal blkid airoha-en8811h-firmware kmod-phy-airoha-en8811h kmod-mt7992-firmware
-+  UBINIZE_OPTS := -E 5
-+  BLOCKSIZE := 128k
-+  PAGESIZE := 2048
-+  KERNEL_LOADADDR := 0x40000000
-+  KERNEL_INITRAMFS := kernel-bin | lzma | \
-+        fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
-+  IMAGE/sysupgrade.bin := append-kernel | tenda-mkdualimageheader | sysupgrade-tar kernel=$$$$@ | append-metadata
-+endef
-+TARGET_DEVICES += tenda_be12-pro
-+
- define Device/bananapi_bpi-r4-lite
-   DEVICE_VENDOR := Bananapi
-   DEVICE_MODEL := BPi-R4 Lite
+diff --git a/package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat b/package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat
+index 47afd2e711d..475c4a640f4 100644
+--- a/package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat
++++ b/package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat
+@@ -5,7 +5,3 @@ BN1_profile_path=/etc/wireless/mediatek/mt7992.b1.dat
+ E2pAccessMode=2
+ TestModeEn=0
+ WHNAT=1
+-EDCCARegion=0
+-RED_Enable=1
+-RxEnhanceEn=1
+-MloSyncTx=1
+diff --git a/target/linux/mediatek/dts/mt7987a-tenda-be12-pro.dts b/target/linux/mediatek/dts/mt7987a-tenda-be12-pro.dts
+new file mode 100644
+index 00000000000..43e14e2a816
 --- /dev/null
 +++ b/target/linux/mediatek/dts/mt7987a-tenda-be12-pro.dts
 @@ -0,0 +1,418 @@
@@ -1039,32 +1185,32 @@ index 83751ad3dcb..1933c8fbebf 100644
 +	ext-devices-prefix = "dummy";
 +	status = "okay";
 +};
---- a/package/kernel/linux/modules/netdevices.mk
-+++ b/package/kernel/linux/modules/netdevices.mk
-@@ -499,8 +499,8 @@ define KernelPackage/phy-airoha-en8811h
-   DEPENDS:=+airoha-en8811h-firmware +kmod-libphy
-   KCONFIG:=CONFIG_AIR_EN8811H_PHY
-   FILES:= \
--   $(LINUX_DIR)/drivers/net/phy/air_en8811.ko
--  AUTOLOAD:=$(call AutoLoad,20,air_en8811h,1)
-+   $(LINUX_DIR)/drivers/net/phy/air_en8811h.ko
-+  AUTOLOAD:=$(call AutoLoad,18,air_en8811h,1)
- endef
- 
- define KernelPackage/phy-airoha-en8811h/description
-diff --git a/package/mtk/drivers/mt_hwifi/Makefile b/package/mtk/drivers/mt_hwifi/Makefile
-index 4bc2e8d7e09..6bcf4929881 100644
---- a/package/mtk/drivers/mt_hwifi/Makefile
-+++ b/package/mtk/drivers/mt_hwifi/Makefile
-@@ -344,6 +344,8 @@ endif
- 
- ifeq ($(CONFIG_MTK_HWIFI_MEM_SHRINK),y)
- 	MTK_HWIFI_C_FLAGS+=CONFIG_HWIFI_MEM_SHRINK=y
-+else
-+	MTK_HWIFI_C_FLAGS+=CONFIG_HWIFI_MEM_SHRINK=n
- endif
- 
- ifeq ($(CONFIG_PACKAGE_kmod-mt_wifi_cmn),y)
+diff --git a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c
+index 34f795b6439..c8a560e0e20 100644
+--- a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c
++++ b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/hnat.c
+@@ -189,7 +189,7 @@ void set_gmac_ppe_fwd(int id, int enable)
+ #if defined(CONFIG_MEDIATEK_NETSYS_V2) || defined(CONFIG_MEDIATEK_NETSYS_V3)
+ 		if (CFG_PPE_NUM >= 3 && id == NR_GMAC3_PORT)
+ 			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE2);
+-		else if (CFG_PPE_NUM >= 2 && id == NR_GMAC2_PORT)
++		else if (CFG_PPE_NUM >= 2 && id == NR_GMAC3_PORT)
+ 			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE1);
+ 		else
+ 			cr_set_bits(reg, BITS_GDM_ALL_FRC_P_PPE);
+diff --git a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
+index 83751ad3dcb..1933c8fbebf 100644
+--- a/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
++++ b/target/linux/mediatek/files-6.6/drivers/net/ethernet/mediatek/mtk_hnat/nf_hnat_mtk.h
+@@ -116,7 +116,7 @@ struct hnat_desc {
+ #define skb_hnat_ppe2(skb)						\
+ 	((skb_hnat_sport(skb) == NR_GMAC3_PORT) && (CFG_PPE_NUM >= 3))
+ #define skb_hnat_ppe1(skb)						\
+-	((skb_hnat_sport(skb) == NR_GMAC2_PORT) && (CFG_PPE_NUM >= 2))
++	((skb_hnat_sport(skb) == NR_GMAC3_PORT) && (CFG_PPE_NUM >= 2))
+ #define skb_hnat_ppe(skb)						\
+ 	(skb_hnat_ppe2(skb) ? 2 : (skb_hnat_ppe1(skb) ? 1 : 0))
+ #define headroom_iface(h) (h.iface)
 diff --git a/target/linux/mediatek/filogic/base-files/etc/board.d/02_network b/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
 index 761577d5a87..bb97040f438 100644
 --- a/target/linux/mediatek/filogic/base-files/etc/board.d/02_network
@@ -1128,6 +1274,40 @@ index 37d81a00819..9e2606545b0 100644
  CONFIG_NVMEM_BLOCK=y
  CONFIG_NVMEM_LAYOUTS=y
  CONFIG_NVMEM_LAYOUT_ADTRAN=y
+diff --git a/target/linux/mediatek/image/filogic.mk b/target/linux/mediatek/image/filogic.mk
+index 75195270f22..0bb32e3c49c 100644
+--- a/target/linux/mediatek/image/filogic.mk
++++ b/target/linux/mediatek/image/filogic.mk
+@@ -351,6 +351,29 @@ endif
+ endef
+ TARGET_DEVICES += bananapi_bpi-r3-mini
+ 
++define Build/tenda-mkdualimageheader
++	printf '%b' "\x47\x6f\x64\x31\x00\x00\x00\x00" >"$@.new"
++	gzip -c "$@" | tail -c8 >>"$@.new"
++	cat "$@" >>"$@.new"
++	mv "$@.new" "$@"
++endef
++
++define Device/tenda_be12-pro
++  DEVICE_VENDOR := Tenda
++  DEVICE_MODEL := BE12 Pro
++  DEVICE_DTS := mt7987a-tenda-be12-pro
++  DEVICE_DTS_DIR := ../dts
++  DEVICE_PACKAGES := mt798x-2p5g-phy-firmware-internal blkid airoha-en8811h-firmware kmod-phy-airoha-en8811h kmod-mt7992-firmware
++  UBINIZE_OPTS := -E 5
++  BLOCKSIZE := 128k
++  PAGESIZE := 2048
++  KERNEL_LOADADDR := 0x40000000
++  KERNEL_INITRAMFS := kernel-bin | lzma | \
++        fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
++  IMAGE/sysupgrade.bin := append-kernel | tenda-mkdualimageheader | sysupgrade-tar kernel=$$$$@ | append-metadata
++endef
++TARGET_DEVICES += tenda_be12-pro
++
+ define Device/bananapi_bpi-r4-lite
+   DEVICE_VENDOR := Bananapi
+   DEVICE_MODEL := BPi-R4 Lite
 diff --git a/target/linux/mediatek/patches-6.6/9995-hack.patch b/target/linux/mediatek/patches-6.6/9995-hack.patch
 index 9ebff2a5704..222a2ceb0f8 100644
 --- a/target/linux/mediatek/patches-6.6/9995-hack.patch
@@ -1148,81 +1328,9 @@ index 9ebff2a5704..222a2ceb0f8 100644
  --- a/drivers/usb/serial/option.c
  +++ b/drivers/usb/serial/option.c
  @@ -2380,9 +2380,17 @@ static const struct usb_device_id option
---- a/package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat
-+++ b/package/mtk/drivers/wifi-profile/files/mt7992/mt7992.1.dat
-@@ -5,7 +5,3 @@ BN1_profile_path=/etc/wireless/mediatek/mt7992.b1.dat
- E2pAccessMode=2
- TestModeEn=0
- WHNAT=1
--EDCCARegion=0
--RED_Enable=1
--RxEnhanceEn=1
--MloSyncTx=1
---- a/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
-+++ b/package/mtk/applications/luci-app-turboacc-mtk/htdocs/luci-static/resources/view/turboacc.js
-@@ -1023,9 +1023,9 @@ function buildForm(features, config) {
- 	var s = m.section(form.NamedSection, 'config', 'turboacc');
- 	var o;
- 	var tcpccaOptions = parseTokenList(features.hasTCPCCA);
--	var showFlowOffloading = true;
--	var showFastClassifier = true;
--	var showShortcutFeCm = true;
-+	var showFlowOffloading = false;
-+	var showFastClassifier = false;
-+	var showShortcutFeCm = false;
- 	var showMediatekHnat = true;
- 
- 	s.tab('engine', _('Main path'), _('Select the primary acceleration engine.'));
-@@ -1162,7 +1162,7 @@ function buildForm(features, config) {
- 	o = s.taboption('experience', form.ListValue, 'fullcone', _('Full cone NAT'),
- 		_('Enable for gaming or P2P needs.'));
- 	o.value('0', _('Disable'));
--	if (features.hasXTFULLCONENAT || config.fullcone === '1')
-+	if (false)
- 		o.value('1', _('XT_FULLCONE_NAT'));
- 	o.value('2', _('Boardcom_FULLCONE_NAT'));
- 	o.default = config.fullcone || getDefaultFullcone(features);
---- a/package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc
-+++ b/package/mtk/applications/luci-app-turboacc-mtk/root/etc/init.d/turboacc
-@@ -79,14 +79,6 @@ _uci_bool_enabled() {
- 	return 1
- }
- 
--default_fullcone_mode() {
--	if [ -e "/lib/modules/$(uname -r)/xt_FULLCONENAT.ko" ]; then
--		printf '1\n'
--	else
--		printf '2\n'
--	fi
--}
--
- # ---------------------------------------------------------------------------
- # procd lifecycle
- # ---------------------------------------------------------------------------
-@@ -199,7 +191,7 @@ start_service() {
- 
- 	# ---------- fullcone NAT ----------
- 	local fullcone
--	config_get fullcone "config" "fullcone" "$(default_fullcone_mode)"
-+	config_get fullcone "config" "fullcone" "2"
- 	if [ -w "/proc/sys/net/netfilter/nf_conntrack_nat_mode" ]; then
- 		echo "$fullcone" >"/proc/sys/net/netfilter/nf_conntrack_nat_mode" 2>/dev/null || \
- 			logger -t turboacc "WARNING: failed to write nf_conntrack_nat_mode=$fullcone"
---- a/package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc
-+++ b/package/mtk/applications/luci-app-turboacc-mtk/root/etc/uci-defaults/turboacc
-@@ -33,11 +33,7 @@ else
- 	uci -q set "turboacc.config.fastpath"="none"
- fi
- 
--if has_module_file "xt_FULLCONENAT"; then
--	uci -q set "turboacc.config.fullcone"="1"
--else
--	uci -q set "turboacc.config.fullcone"="2"
--fi
-+uci -q set "turboacc.config.fullcone"="2"
- 
- uci -q commit "turboacc"
- 
+diff --git a/target/linux/mediatek/patches-6.6/999991-mtk_eth_soc-reset-sent-ppd-per-rx-desc.patch b/target/linux/mediatek/patches-6.6/999991-mtk_eth_soc-reset-sent-ppd-per-rx-desc.patch
+new file mode 100644
+index 00000000000..481bff6ee18
 --- /dev/null
 +++ b/target/linux/mediatek/patches-6.6/999991-mtk_eth_soc-reset-sent-ppd-per-rx-desc.patch
 @@ -0,0 +1,12 @@
@@ -1238,49 +1346,3 @@ index 9ebff2a5704..222a2ceb0f8 100644
 + 		if ( (mac == 4) || ((FIELD_GET(MTK_RXD5_PPE_CPU_REASON, trxd.rxd5)) == HIT_BIND_FORCE_TO_CPU)) 
 + 			{
 + 			sent_ppd = 1;
---- a/package/base-files/files/bin/config_generate
-+++ b/package/base-files/files/bin/config_generate
-@@ -162,7 +162,7 @@ generate_network() {
- 		static)
- 			local ipad
- 			case "$1" in
--				lan) ipad=${ipaddr:-"192.168.6.1"} ;;
-+				lan) ipad=${ipaddr:-"192.168.1.1"} ;;
- 				*) ipad=${ipaddr:-"192.168.$((addr_offset++)).1"} ;;
- 			esac
- 
-@@ -314,14 +314,14 @@ generate_static_system() {
- 		set system.@system[-1].hostname='ImmortalWrt'
- 		set system.@system[-1].timezone='UTC'
- 		set system.@system[-1].ttylogin='0'
--		set system.@system[-1].log_size='128'
-+		set system.@system[-1].log_size='512'
- 		set system.@system[-1].urandom_seed='0'
- 
- 		delete system.ntp
- 		set system.ntp='timeserver'
- 		set system.ntp.enabled='1'
- 		set system.ntp.enable_server='0'
--		add_list system.ntp.server='time1.apple.com'
-+		add_list system.ntp.server='time.apple.com'
- 		add_list system.ntp.server='time1.google.com'
- 		add_list system.ntp.server='time.cloudflare.com'
- 		add_list system.ntp.server='pool.ntp.org'
---- a/package/base-files/files/etc/shadow
-+++ b/package/base-files/files/etc/shadow
-@@ -1,4 +1,4 @@
--root:$5$36Dd/qyvVPWB8k94$DffqyLGvY827IFS7oJ5SwV6FFCS.qsrALBczTZMhCT7:20330:0:99999:7:::
-+root:::0:99999:7:::
- daemon:*:0:0:99999:7:::
- ftp:*:0:0:99999:7:::
- network:*:0:0:99999:7:::
---- a/feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css
-+++ b/feeds/luci/themes/luci-theme-argon/htdocs/luci-static/argon/css/cascade.css
-@@ -1380,6 +1380,7 @@ footer > a {
- .alert.error,
- .alert-message.error {
-   background-color: var(--warning);
-+  color: var(--yellow);
- }
- .alert h4,
- .alert-message h4 {
