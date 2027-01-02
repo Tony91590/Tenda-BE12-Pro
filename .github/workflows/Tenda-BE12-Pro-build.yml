@@ -17,6 +17,10 @@ on:
   schedule:
     - cron: '0 16 * * *'
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 env:
   REPO_URL: https://github.com/padavanonly/immortalwrt-mt798x-mtwifi
   REPO_BRANCH: mt798x-mt799x-6.6-mtwifi
@@ -25,76 +29,44 @@ env:
   CONFIG_FILE: Tenda-BE12-Pro/.config
   DIY_P1_SH: Tenda-BE12-Pro/diy-part1.sh
   DIY_P2_SH: Tenda-BE12-Pro/diy-part2.sh
-  FORCE_UNSAFE_CONFIGURE: '1'
   UPLOAD_FIRMWARE: 'true'
   UPLOAD_RELEASE: 'true'
   UPLOAD_PACKAGES: 'true'
+  CACHE_VERSION: v1
   TZ: Europe/Paris
+  DEBIAN_FRONTEND: noninteractive
+  CCACHE_DIR: ${{ github.workspace }}/openwrt/.ccache
+  CCACHE_COMPRESS: 'true'
+  CCACHE_MAXSIZE: 3000M
+  CCACHE_BASEDIR: ${{ github.workspace }}/openwrt
 
 permissions:
   contents: write
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-
-    container:
-      image: ubuntu:20.04
+    runs-on: ubuntu-22.04
 
     steps:
-
       # -----------------------------------------------
       # Checkout
       # -----------------------------------------------
 
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7.0.0
+        with:
+          fetch-depth: 0
 
       # -----------------------------------------------
-      # Initialisation Docker (ROOT)
+      # Initialiser Ubuntu 22.04 natif (sans Docker)
       # -----------------------------------------------
 
-      - name: Initialiser le conteneur Ubuntu 20.04
-        env:
-          DEBIAN_FRONTEND: noninteractive
+      - name: Initialiser l'environnement Ubuntu 22.04
         run: |
-          set -e
+          set -euo pipefail
 
-          ln -sf /usr/share/zoneinfo/$TZ /etc/localtime
-          echo "$TZ" > /etc/timezone
-
-          apt-get update -y
-          apt-get full-upgrade -y
-
-          apt-get install -y --no-install-recommends \
-            ack antlr3 asciidoc autoconf automake autopoint \
-            binutils bison build-essential bzip2 ccache clang clangd \
-            cmake cpio curl device-tree-compiler ecj fastjar flex gawk \
-            gettext gcc-multilib g++-multilib git gperf haveged help2man \
-            intltool lib32gcc-s1 libc6-dev-i386 libelf-dev \
-            libglib2.0-dev libgmp3-dev libltdl-dev libmpc-dev libmpfr-dev \
-            libncurses5-dev libncursesw5 libncursesw5-dev libreadline-dev \
-            libssl-dev libtool lld lldb lrzsz mkisofs msmtp nano \
-            ninja-build p7zip p7zip-full patch pkgconf python2.7 \
-            python3 python3-pip python3-ply python3-docutils qemu-utils \
-            re2c rsync scons squashfs-tools subversion swig texinfo \
-            uglifyjs upx-ucl unzip vim wget xmlto xxd zlib1g-dev \
-            ca-certificates file perl python3-setuptools python3-yaml \
-            time xsltproc zstd
-
-          # Création de l'utilisateur builder
-          if ! id builder >/dev/null 2>&1; then
-            useradd -m -u 1000 -s /bin/bash builder
-          fi
-
-          # Préparation des répertoires
-          mkdir -p /workdir
-
-          chown -R builder:builder /workdir
-          chown -R builder:builder "$GITHUB_WORKSPACE"
-
-          echo "===== Utilisateur de compilation ====="
-          id builder
+          sudo bash -c 'bash <(curl -s https://build-scripts.immortalwrt.org/init_build_environment.sh)'
+          sudo timedatectl set-timezone "$TZ"
 
           echo "===== Ubuntu ====="
           cat /etc/os-release
@@ -106,81 +78,147 @@ jobs:
           df -hT
 
       # -----------------------------------------------
-      # Télécharger les sources (BUILDER)
+      # Télécharger les sources
       # -----------------------------------------------
 
       - name: Télécharger les sources
-        working-directory: /workdir
         run: |
-          set -e
-
-          runuser -u builder -- bash -s <<'BUILDER'
-          set -e
+          set -euo pipefail
 
           git clone "$REPO_URL" -b "$REPO_BRANCH" openwrt
+
           cd openwrt
 
           if [ -n "$REPO_COMMIT" ]; then
             git checkout "$REPO_COMMIT"
           fi
-          BUILDER
 
-          ln -sfn /workdir/openwrt "$GITHUB_WORKSPACE/openwrt"
+      # -----------------------------------------------
+      # Préparer les dossiers de cache
+      # -----------------------------------------------
+
+      - name: Préparer les dossiers de cache
+        run: |
+          set -euo pipefail
+
+          mkdir -p openwrt/dl
+          mkdir -p openwrt/.ccache
+
+      # -----------------------------------------------
+      # Restaurer le cache des téléchargements
+      # -----------------------------------------------
+
+      - name: Restaurer le cache des téléchargements
+        uses: actions/cache@v6.1.0
+        with:
+          path: openwrt/dl
+          key: ${{ runner.os }}-${{ env.REPO_BRANCH }}-dl-${{ env.CACHE_VERSION }}
+          restore-keys: |
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-dl-${{ env.CACHE_VERSION }}-
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-dl-
+
+      # -----------------------------------------------
+      # Nettoyer le cache Go temporaire
+      # -----------------------------------------------
+
+      - name: Nettoyer le cache Go temporaire
+        run: |
+          rm -rf openwrt/dl/go-mod-cache
+
+      # -----------------------------------------------
+      # Restaurer le cache compilateur
+      # -----------------------------------------------
+
+      - name: Restaurer le cache compilateur
+        id: ccache-restore
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: openwrt/.ccache
+          key: ${{ runner.os }}-${{ env.REPO_BRANCH }}-ccache-${{ env.CACHE_VERSION }}-${{ hashFiles('Tenda-BE12-Pro/.config', 'Tenda-BE12-Pro/diy-part1.sh', 'Tenda-BE12-Pro/diy-part2.sh') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-ccache-${{ env.CACHE_VERSION }}-${{ hashFiles('Tenda-BE12-Pro/.config', 'Tenda-BE12-Pro/diy-part1.sh', 'Tenda-BE12-Pro/diy-part2.sh') }}-
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-ccache-${{ env.CACHE_VERSION }}-
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-ccache-
+
+      # -----------------------------------------------
+      # Restaurer le cache Host/Toolchain
+      # -----------------------------------------------
+
+      - name: Restaurer le cache Host/Toolchain
+        id: host-toolchain-cache
+        uses: actions/cache/restore@v6.1.0
+        with:
+          path: |
+            openwrt/staging_dir/host
+            openwrt/staging_dir/hostpkg
+            openwrt/staging_dir/toolchain-*
+            openwrt/build_dir/host
+            openwrt/build_dir/hostpkg
+            openwrt/build_dir/toolchain-*
+          key: ${{ runner.os }}-${{ env.REPO_BRANCH }}-host-toolchain-${{ env.CACHE_VERSION }}-${{ hashFiles('openwrt/tools/**', 'openwrt/toolchain/**', 'openwrt/include/**', 'Tenda-BE12-Pro/.config') }}-${{ github.sha }}
+          restore-keys: |
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-host-toolchain-${{ env.CACHE_VERSION }}-${{ hashFiles('openwrt/tools/**', 'openwrt/toolchain/**', 'openwrt/include/**', 'Tenda-BE12-Pro/.config') }}-
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-host-toolchain-${{ env.CACHE_VERSION }}-
+            ${{ runner.os }}-${{ env.REPO_BRANCH }}-host-toolchain-
+
+      # -----------------------------------------------
+      # Préparer le cache compilateur
+      # -----------------------------------------------
+
+      - name: Préparer le cache compilateur
+        run: |
+          set -euo pipefail
+
+          if ! command -v ccache >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ccache
+          fi
+
+          mkdir -p "$CCACHE_DIR"
+          ccache -M "$CCACHE_MAXSIZE"
+          ccache --zero-stats || true
+          ccache --show-config | sed -n '1,20p'
 
       # -----------------------------------------------
       # Charger feeds.conf.default et DIY P1
-      # (BUILDER)
       # -----------------------------------------------
 
       - name: Charger feeds.conf.default et DIY P1
         run: |
-          set -e
-
-          runuser -u builder -- bash -s <<'BUILDER'
-          set -e
+          set -euo pipefail
 
           if [ -f "$GITHUB_WORKSPACE/$FEEDS_CONF" ]; then
-            cp "$GITHUB_WORKSPACE/$FEEDS_CONF" /workdir/openwrt/feeds.conf.default
+            cp "$GITHUB_WORKSPACE/$FEEDS_CONF" openwrt/feeds.conf.default
           fi
 
           chmod +x "$GITHUB_WORKSPACE/$DIY_P1_SH"
 
-          cd /workdir/openwrt
+          cd openwrt
           "$GITHUB_WORKSPACE/$DIY_P1_SH"
-          BUILDER
 
       # -----------------------------------------------
       # Mise à jour et installation des feeds
-      # (BUILDER)
       # -----------------------------------------------
 
       - name: Mettre à jour et installer les feeds
         run: |
-          set -e
+          set -euo pipefail
 
-          runuser -u builder -- bash -s <<'BUILDER'
-          set -e
-
-          cd /workdir/openwrt
+          cd openwrt
 
           ./scripts/feeds update -a
           ./scripts/feeds install -a
-          BUILDER
 
       # -----------------------------------------------
       # Configuration et DIY P2
-      # (BUILDER)
       # -----------------------------------------------
 
       - name: Charger la configuration et DIY P2
         run: |
-          set -e
-
-          runuser -u builder -- bash -s <<'BUILDER'
-          set -e
+          set -euo pipefail
 
           if [ -f "$GITHUB_WORKSPACE/$CONFIG_FILE" ]; then
-            cp "$GITHUB_WORKSPACE/$CONFIG_FILE" /workdir/openwrt/.config
+            cp "$GITHUB_WORKSPACE/$CONFIG_FILE" openwrt/.config
           else
             echo "Configuration absente : $CONFIG_FILE"
             exit 1
@@ -188,80 +226,77 @@ jobs:
 
           chmod +x "$GITHUB_WORKSPACE/$DIY_P2_SH"
 
-          cd /workdir/openwrt
+          cd openwrt
           "$GITHUB_WORKSPACE/$DIY_P2_SH"
-          BUILDER
 
       # -----------------------------------------------
       # Préparer la configuration
-      # (BUILDER)
       # -----------------------------------------------
 
       - name: Préparer la configuration
         run: |
-          set -e
+          set -euo pipefail
 
-          runuser -u builder -- bash -s <<'BUILDER'
-          set -e
+          cd openwrt
 
-          cd /workdir/openwrt
+          set_config() {
+            local key="$1"
+            local value="$2"
+
+            if grep -q "^# ${key} is not set$" .config; then
+              sed -i "s|^# ${key} is not set$|${key}=${value}|" .config
+            elif grep -q "^${key}=" .config; then
+              sed -i "s|^${key}=.*$|${key}=${value}|" .config
+            else
+              echo "${key}=${value}" >> .config
+            fi
+          }
+
+          set_config "CONFIG_CCACHE" "y"
 
           make defconfig
 
           echo "===== Cibles configurées ====="
           grep '^CONFIG_TARGET.*DEVICE.*=y' .config || true
-          BUILDER
+          grep -E '^CONFIG_CCACHE=' .config || true
 
       # -----------------------------------------------
       # Télécharger les sources nécessaires
-      # (BUILDER)
       # -----------------------------------------------
 
       - name: Télécharger les sources nécessaires
         run: |
-          set -e
+          set -euo pipefail
 
-          runuser -u builder -- bash -s <<'BUILDER'
-          set -e
-
-          cd /workdir/openwrt
+          cd openwrt
 
           make download -j"$(nproc)"
 
-          find dl -size -1024c -exec ls -l {} \;
-          find dl -size -1024c -exec rm -f {} \;
-          BUILDER
+          find dl -type f -size -1024c -exec ls -l {} \;
+          find dl -type f -size -1024c -delete
 
       # -----------------------------------------------
-      # Compilation OpenWrt (BUILDER)
+      # Compilation OpenWrt
       # -----------------------------------------------
 
       - name: Compiler OpenWrt
         id: compile
         run: |
-          set -e
+          set -euo pipefail
 
-          runuser -u builder -- bash -s <<'BUILDER'
-          set -e
+          cd openwrt
 
-          cd /workdir/openwrt
-
-          export FORCE_UNSAFE_CONFIGURE=1
-
-          echo "===== Utilisateur de compilation ====="
-          whoami
-          id
-
+          echo "Utilisateur : $(whoami)"
           echo "Compilation avec $(nproc) threads"
 
-          if ! make -j"$(nproc)"; then
-            echo "Échec compilation parallèle, nouvelle tentative"
+          ccache --show-stats || true
 
-            if ! make -j1; then
-              echo "Échec, affichage détaillé"
-              make -j1 V=s
-            fi
+          if ! make -j"$(nproc)"; then
+            echo "::warning::Échec de la compilation parallèle, nouvelle tentative avec -j1 V=s"
+            make -j1 V=s
           fi
+
+          ccache --show-stats || true
 
           test -d bin/targets
 
@@ -272,13 +307,48 @@ jobs:
             echo "Impossible de déterminer DEVICE_NAME"
             exit 1
           fi
-          BUILDER
 
-          DEVICE_NAME="$(cat /workdir/openwrt/DEVICE_NAME)"
-
+          DEVICE_NAME="$(cat DEVICE_NAME)"
           echo "DEVICE_NAME=$DEVICE_NAME" >> "$GITHUB_ENV"
           echo "FILE_DATE=$(date +'%Y.%m.%d-%H%M')" >> "$GITHUB_ENV"
           echo "status=success" >> "$GITHUB_OUTPUT"
+
+      # -----------------------------------------------
+      # Sauvegarder le cache compilateur
+      # -----------------------------------------------
+
+      - name: Sauvegarder le cache compilateur
+        if: always() && steps.ccache-restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: openwrt/.ccache
+          key: ${{ steps.ccache-restore.outputs.cache-primary-key }}
+
+      # -----------------------------------------------
+      # Supprimer le cache Go avant sauvegarde de dl
+      # -----------------------------------------------
+
+      - name: Nettoyer le cache Go avant sauvegarde
+        if: always()
+        run: |
+          rm -rf openwrt/dl/go-mod-cache
+
+      # -----------------------------------------------
+      # Sauvegarder le cache Host/Toolchain
+      # -----------------------------------------------
+
+      - name: Sauvegarder le cache Host/Toolchain
+        if: success() && steps.host-toolchain-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6.1.0
+        with:
+          path: |
+            openwrt/staging_dir/host
+            openwrt/staging_dir/hostpkg
+            openwrt/staging_dir/toolchain-*
+            openwrt/build_dir/host
+            openwrt/build_dir/hostpkg
+            openwrt/build_dir/toolchain-*
+          key: ${{ steps.host-toolchain-cache.outputs.cache-primary-key }}
 
       # -----------------------------------------------
       # Vérifier l'espace disque
@@ -286,14 +356,15 @@ jobs:
 
       - name: Vérifier l'espace disque
         if: always()
-        run: df -hT
+        run: |
+          df -hT
 
       # -----------------------------------------------
       # Envoyer les paquets
       # -----------------------------------------------
 
       - name: Envoyer les paquets
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7.0.1
         if: steps.compile.outputs.status == 'success' && env.UPLOAD_PACKAGES == 'true'
         with:
           name: OpenWrt_packages-${{ env.FILE_DATE }}
@@ -308,7 +379,7 @@ jobs:
         id: organize
         if: steps.compile.outputs.status == 'success' && env.UPLOAD_FIRMWARE == 'true' && !cancelled()
         run: |
-          set -e
+          set -euo pipefail
 
           TARGET_DIR="$(find openwrt/bin/targets \
             -mindepth 2 -maxdepth 2 -type d | head -n 1)"
@@ -328,7 +399,7 @@ jobs:
       # -----------------------------------------------
 
       - name: Envoyer les firmwares
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@v7.0.1
         if: steps.organize.outputs.status == 'success' && !cancelled()
         with:
           name: OpenWrt_firmware-${{ env.DEVICE_NAME }}-${{ env.FILE_DATE }}
@@ -343,7 +414,7 @@ jobs:
         id: tag
         if: steps.organize.outputs.status == 'success' && env.UPLOAD_RELEASE == 'true' && !cancelled()
         run: |
-          set -e
+          set -euo pipefail
 
           echo "release_tag=${FILE_DATE}-Tenda-BE12-Pro" >> "$GITHUB_OUTPUT"
 
@@ -364,7 +435,7 @@ jobs:
       # -----------------------------------------------
 
       - name: Publier la release GitHub
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v3.0.1
         if: steps.tag.outputs.status == 'success' && !cancelled()
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
